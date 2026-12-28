@@ -211,6 +211,7 @@ public final class ProgressService implements ProgressApi {
     public void tick() {
         long now = clock.instant().getEpochSecond();
         for (PlayerId player : List.copyOf(routineStates.keySet())) {
+            Boolean kept = null;
             for (Routine routine : routines.values()) {
                 Quest quest = quests.get(routine.questId());
                 // Asked before the lock, and only for a quest not given yet: a given one is never held back.
@@ -218,9 +219,14 @@ public final class ProgressService implements ProgressApi {
                         && !quest.needs().isEmpty()
                         && waits(player, quest)
                         && unmetNeed(player, quest).isPresent();
-                // Asked without the lock: it opens every value of the player.
-                Turn turn =
-                        quest == null || held || !saveable.test(player) ? null : restart(player, routine, quest, now);
+                if (quest == null || held || !due(player, routine, quest, now)) {
+                    continue;
+                }
+                // Asked without the lock and only once: it opens every value of the player.
+                if (kept == null) {
+                    kept = saveable.test(player);
+                }
+                Turn turn = kept ? restart(player, routine, quest, now) : null;
                 if (turn != null) {
                     syncQuests(player);
                     if (turn == Turn.CLAIMED) {
@@ -246,39 +252,44 @@ public final class ProgressService implements ProgressApi {
         FAILED
     }
 
+    private synchronized boolean due(PlayerId player, Routine routine, Quest quest, long now) {
+        Routine.State state = routineStates.get(player);
+        if (state == null) {
+            return false;
+        }
+        Long started = state.started().get(quest.id());
+        if (routine.kind() == Routine.Kind.REPEATABLE) {
+            return quests(player).claimed().contains(quest.id())
+                    && (started == null || now - started >= routine.period().toSeconds());
+        }
+        if (started == null) {
+            // Only the first start waits for the required quests: one that repeats would lose them again.
+            return claimFirst(player, quest).isEmpty();
+        }
+        return routine.kind() == Routine.Kind.EVERY
+                ? now - started >= routine.period().toSeconds()
+                : started < resetAt.get().at(routine.kind(), Instant.ofEpochSecond(now), 0);
+    }
+
     // Null when nothing started over. A write that is refused leaves everything as it was, to be tried again, so a
     // finished quest's reward is neither lost nor paid twice.
     private synchronized Turn restart(PlayerId player, Routine routine, Quest quest, long now) {
-        Routine.State state = routineStates.get(player);
-        if (state == null) {
+        if (!due(player, routine, quest, now)) {
             return null;
         }
+        Routine.State state = routineStates.get(player);
         Long started = state.started().get(quest.id());
         Quest.State before = quests(player);
         boolean claimed = before.claimed().contains(quest.id());
         if (routine.kind() == Routine.Kind.REPEATABLE) {
-            boolean over = claimed
-                    && (started == null || now - started >= routine.period().toSeconds());
-            return over && keep(player, quest.released(before)) ? Turn.NEW : null;
-        }
-        // Only the first start waits for the required quests: one that repeats would lose them again.
-        if (started == null && claimFirst(player, quest).isPresent()) {
-            return null;
+            return keep(player, quest.released(before)) ? Turn.NEW : null;
         }
         boolean every = routine.kind() == Routine.Kind.EVERY;
-        Routine.Reset reset = resetAt.get();
-        Instant at = Instant.ofEpochSecond(now);
-        if (started != null
-                && (every
-                        ? now - started < routine.period().toSeconds()
-                        : started >= reset.at(routine.kind(), at, 0))) {
-            return null;
-        }
         // A whole period went by without them: they never joined it, so nothing is owed.
         boolean away = started != null
                 && (every
                         ? now - started >= 2 * routine.period().toSeconds()
-                        : started < reset.at(routine.kind(), at, 1));
+                        : started < resetAt.get().at(routine.kind(), Instant.ofEpochSecond(now), 1));
         boolean done = started != null && !claimed && quest.done(before);
         SkillTree.State had = skills(player);
         if (done && quest.skillPoints() > 0 && !keep(player, had.withPoints(quest.skillPoints()))) {

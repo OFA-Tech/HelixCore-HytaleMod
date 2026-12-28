@@ -161,6 +161,32 @@ class QuestResetTest {
     }
 
     @Test
+    void whetherProgressIsKeptIsAskedOnlyWhenAQuestIsDueAndOncePerPlayer() {
+        progress.register(new Quest(
+                "demo:fish",
+                "Fish",
+                List.of(new Quest.Task("catch", 1)),
+                1,
+                List.of(new TraitBonus("demo:health", 1))));
+        daily();
+        progress.register(Routine.daily("demo:fish", PENALTY));
+        int[] asked = {0};
+        progress.saveable(player -> {
+            asked[0]++;
+            return true;
+        });
+        comeAndTick();
+        asked[0] = 0;
+
+        at("2026-12-02T13:00:00Z");
+        assertThat(asked[0]).as("nothing due").isZero();
+
+        at("2026-12-03T00:00:00Z");
+        assertThat(asked[0]).as("two quests due").isEqualTo(1);
+        assertThat(penalties).hasSize(2);
+    }
+
+    @Test
     void aDailyQuestStartsOverAtTheServersHourInItsZone() {
         daily();
         progress.resetAt(() -> new Routine.Reset(KOLKATA, 4));
