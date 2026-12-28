@@ -23,16 +23,20 @@ public final class CampAdmin {
     }
 
     public Optional<Camp> stop(Camp camp) {
-        return camp.state() == Camp.State.RUNNING ? saved(camp.in(Camp.State.STOPPED)) : Optional.empty();
+        return !camp.village() && camp.state() == Camp.State.RUNNING
+                ? saved(camp.in(Camp.State.STOPPED))
+                : Optional.empty();
     }
 
     public Optional<Camp> start(Camp camp) {
-        return camp.state() == Camp.State.STOPPED ? saved(camp.in(Camp.State.RUNNING)) : Optional.empty();
+        return !camp.village() && camp.state() == Camp.State.STOPPED
+                ? saved(camp.in(Camp.State.RUNNING))
+                : Optional.empty();
     }
 
     /** Marks it, so that a crash finishes the removal at the next start; {@link #clearUp} does the rest. */
     public Optional<Camp> remove(Camp camp) {
-        return saved(camp.in(Camp.State.REMOVING));
+        return camp.village() ? Optional.empty() : saved(camp.in(Camp.State.REMOVING));
     }
 
     /**

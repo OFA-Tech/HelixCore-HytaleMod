@@ -1367,6 +1367,26 @@ class CampDriverTest {
     }
 
     @Test
+    void aVillageOfTheGameCannotBeStoppedStartedOrRemoved() {
+        Camp village = Camp.founded(UUID.randomUUID(), Camp.VILLAGE, CampKinds.TRORK, camp.centre());
+        files.put(village.id(), village);
+        CampCommands commands = commands();
+        String no = "That village is the game's own. The setting 'Native villages are camps' decides whether such"
+                + " villages are recorded.";
+
+        commands.list(ADMIN);
+        assertThat(commands.removalWarning(ADMIN, "1")).isEmpty();
+        assertThat(commands.stop(ADMIN, "1")).isEqualTo(no);
+        assertThat(commands.start(ADMIN, "1")).isEqualTo(no);
+        assertThat(commands.remove(ADMIN, "1")).isEqualTo(no);
+        assertThat(campTab().page(ADMIN).cards()).extracting(Card::button).containsExactly("");
+        assertThat(tribes().stop(village.id())).isFalse();
+        assertThat(tribes().start(village.id())).isFalse();
+        assertThat(tribes().remove(village.id())).isFalse();
+        assertThat(files.get(village.id())).isEqualTo(village);
+    }
+
+    @Test
     void aMemberCardKeepsMeaningItsMember() {
         files.put(camp.id(), camp);
         Tab tab = campTab();

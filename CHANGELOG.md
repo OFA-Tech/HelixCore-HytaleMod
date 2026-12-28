@@ -11,7 +11,8 @@
 - For mods: `Routine.daily`, `Routine.weekly` and `Routine.repeatable`.
 - The game's own Trork villages are recorded as camps as their land loads, and listed with the other camps. The game
   keeps owning and respawning their villagers: HelixCore adds nobody and builds, fells and plants nothing there. An
-  admin setting, "Native villages are camps", switches it off.
+  admin setting, "Native villages are camps", switches off the recording of new ones; those already recorded stay
+  listed. A recorded village cannot be stopped, started or removed.
 - With ScienceCore 0.3.1 or newer, the air of a zone nobody listed takes ScienceCore's shares of the Earth's air;
   without it HelixCore uses the same shares. Normal oxygen is now 0.2095 (before, 0.21): a pack or mod whose
   `Breath` asks for 0.21 would now drown its players in normal air, so ask for 0.2 or less.

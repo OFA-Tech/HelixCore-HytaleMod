@@ -48,7 +48,15 @@ public final class CampCommands {
 
     /** A camp as an admin reads it. */
     public record Row(
-            UUID camp, Camp.State state, int x, int y, int z, String line, List<Seat> members, String removal) {}
+            UUID camp,
+            Camp.State state,
+            int x,
+            int y,
+            int z,
+            String line,
+            List<Seat> members,
+            String removal,
+            boolean village) {}
 
     /** A member of a camp, by the name of its rank. */
     public record Seat(UUID id, String rank) {}
@@ -297,7 +305,8 @@ public final class CampCommands {
                 camp.centre().z(),
                 line,
                 seats,
-                say(by, removal(camp)));
+                say(by, removal(camp)),
+                camp.village());
     }
 
     public String stop(PlayerId by, String number) {
@@ -341,29 +350,35 @@ public final class CampCommands {
         return changed(
                 by,
                 id,
-                camp -> camp.state() != Camp.State.RUNNING
-                        ? Text.key("helixcore.tribe.not_running", "The camp is stopped or going already.")
-                        : saved(admin.stop(camp), Text.key("helixcore.tribe.stopped", "The camp is stopped.")));
+                camp -> camp.village()
+                        ? gamesOwn()
+                        : camp.state() != Camp.State.RUNNING
+                                ? Text.key("helixcore.tribe.not_running", "The camp is stopped or going already.")
+                                : saved(admin.stop(camp), Text.key("helixcore.tribe.stopped", "The camp is stopped.")));
     }
 
     public String start(PlayerId by, UUID id) {
         return changed(
                 by,
                 id,
-                camp -> camp.state() != Camp.State.STOPPED
-                        ? Text.key("helixcore.tribe.not_stopped", "The camp is not stopped.")
-                        : saved(admin.start(camp), Text.key("helixcore.tribe.started", "The camp goes on.")));
+                camp -> camp.village()
+                        ? gamesOwn()
+                        : camp.state() != Camp.State.STOPPED
+                                ? Text.key("helixcore.tribe.not_stopped", "The camp is not stopped.")
+                                : saved(admin.start(camp), Text.key("helixcore.tribe.started", "The camp goes on.")));
     }
 
     public String remove(PlayerId by, UUID id) {
         return changed(
                 by,
                 id,
-                camp -> camp.state() == Camp.State.REMOVING
-                        ? Text.key("helixcore.tribe.removing_already", "The camp is being removed already.")
-                        : saved(
-                                admin.remove(camp),
-                                Text.key("helixcore.tribe.removing", "The camp is being removed.")));
+                camp -> camp.village()
+                        ? gamesOwn()
+                        : camp.state() == Camp.State.REMOVING
+                                ? Text.key("helixcore.tribe.removing_already", "The camp is being removed already.")
+                                : saved(
+                                        admin.remove(camp),
+                                        Text.key("helixcore.tribe.removing", "The camp is being removed.")));
     }
 
     /** Setting a chief moves the old one down. */
@@ -407,8 +422,15 @@ public final class CampCommands {
         return camps.load().stream()
                 .filter(camp -> camp.id().equals(id))
                 .filter(camp -> camp.state() == Camp.State.RUNNING || camp.state() == Camp.State.STOPPED)
+                .filter(camp -> !camp.village())
                 .findFirst()
                 .map(CampCommands::removal);
+    }
+
+    private static Text gamesOwn() {
+        return Text.key(
+                "helixcore.tribe.village_games",
+                "That village is the game's own. The setting 'Native villages are camps' decides whether such villages are recorded.");
     }
 
     private static Text removal(Camp camp) {

@@ -2272,7 +2272,8 @@ public final class HubTabs {
                     Text.key("helixcore.hub.camp_at", "Camp at {x}, {y}, {z}")
                             .with("x", row.x(), "y", row.y(), "z", row.z()));
             boolean stopped = row.state() == net.ofatech.helixcore.domain.model.tribe.Camp.State.STOPPED;
-            if (!stopped && row.state() != net.ofatech.helixcore.domain.model.tribe.Camp.State.RUNNING) {
+            if (row.village()
+                    || !stopped && row.state() != net.ofatech.helixcore.domain.model.tribe.Camp.State.RUNNING) {
                 cards.add(Card.show(Suit.GREEN, title, "", row.line(), Mark.PLAIN, ""));
                 continue;
             }

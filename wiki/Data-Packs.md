@@ -186,7 +186,8 @@ despawning, so do not use it on common wild animals. `role`, `hint` and `takes` 
 
 The game's own Trork villages are listed as camps too, under the kind `helixcore:village`, which no pack or mod can
 register. Three Trork spawn markers close together make one. Such a camp has no members of HelixCore's: the game keeps
-its villagers, and nothing is built, felled, befriended or counted toward the camp limit there.
+its villagers, a village cannot be stopped, started or removed (switching the setting "Native villages are camps" off
+records no more; those recorded stay listed), and nothing is built, felled, befriended or counted toward the camp limit there.
 
 `tribes` adds kinds of camp: their ranks, lowest first, and the trees they may cut with the sapling each is
 replanted with.

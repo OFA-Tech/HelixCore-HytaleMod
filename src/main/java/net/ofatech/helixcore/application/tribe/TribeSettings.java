@@ -60,7 +60,7 @@ public final class TribeSettings implements Supplier<TribeRules> {
                 Text.key("helixcore.tribe.settings.villages", "Native villages are camps"),
                 Text.key(
                         "helixcore.tribe.settings.villages.about",
-                        "The game's Trork villages are listed as camps. The game keeps their villagers."));
+                        "The game's Trork villages are listed as camps. The game keeps their villagers. Off records no more; those recorded stay listed."));
         worlds = register(
                 settings,
                 "tribes-worlds",

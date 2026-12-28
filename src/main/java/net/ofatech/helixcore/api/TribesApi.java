@@ -116,7 +116,8 @@ public interface TribesApi {
     boolean found(String kind, String world, int x, int z, Consumer<FoundingAnswer> answer);
 
     /**
-     * @return false if the camp was not running, or the change could not be saved
+     * @return false if the camp was not running, is a village of the game's own, or the change could not be saved.
+     *     {@link #start} and {@link #remove} refuse such a village too.
      */
     boolean stop(UUID camp);
 
