@@ -144,6 +144,10 @@ The group that befriended a camp can buy wood from it on the Home page's Camp tr
 while you stand in the camp and hold the creatures right. The camp sells only what it has above 100 trunks. Wood your bag
 has no room for stays with the camp, and you get its berries back.
 
+A camp of a group you are at war with can be raided. Stand in it with none of its warriors within 16 blocks and press
+Raid on the Home page's Camp raid card to take 10 wood. A camp can be raided once a day, by anyone, and keeps 100
+trunks. Villages cannot be raided, and there are no raids while camp warriors do not fight in group wars.
+
 ### Accessories
 
 | Command | Does |

@@ -483,6 +483,9 @@ class AdoptedCreatureTest {
         assertThat(summons.near(List.of(UUID.randomUUID()), ANA, 16)).isFalse();
         loaded.remove(member.body());
         assertThat(summons.near(members, ANA, 16)).isFalse();
+        loaded.add(member.body());
+        summons.died(member.body());
+        assertThat(summons.near(members, ANA, 16)).isFalse();
         unanswered = true;
         assertThat(summons.near(members, ANA, 16)).isTrue();
     }

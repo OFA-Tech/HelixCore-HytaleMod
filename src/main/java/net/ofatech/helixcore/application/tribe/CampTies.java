@@ -301,10 +301,6 @@ public final class CampTies {
                 && !camp.village()
                 && holder(camp)
                         .filter(group -> now.atWar().test(group.id(), player))
-                        .isPresent()
-                && now.where()
-                        .apply(player)
-                        .filter(at -> CampCommands.stands(camp, at.world(), at.x(), at.z()))
                         .isPresent();
     }
 
