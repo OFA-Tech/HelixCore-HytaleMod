@@ -69,6 +69,65 @@ class HubPagesTest {
     }
 
     @Test
+    void theHubsFormsPageSearchesAboveTwelveForms() {
+        List<HubSession.Card> cards = java.util.stream.IntStream.range(0, 13)
+                .mapToObj(i ->
+                        HubSession.Card.show(HubSession.Suit.VIOLET, "Form " + i, "", "", HubSession.Mark.PLAIN, ""))
+                .toList();
+        Tab forms = new Tab() {
+            @Override
+            public String id() {
+                return "forms";
+            }
+
+            @Override
+            public String name() {
+                return "Forms";
+            }
+
+            @Override
+            public HubSession.Page page(PlayerId player) {
+                return new HubSession.Page("Forms", "", "", "", List.of(), cards);
+            }
+
+            @Override
+            public String act(PlayerId player, String action) {
+                return "";
+            }
+        };
+        List<HubPage> pages = HubPages.all(
+                player -> tab("info", "Info card"),
+                tab("character", "Character"),
+                tab("skills", "Skills"),
+                tab("abilities", "Abilities"),
+                tab("traits", "Traits"),
+                tab("races", "Races"),
+                tab("quests", "Quests"),
+                tab("shop", "Shop"),
+                tab("constructs", "Constructs"),
+                tab("weapons", "Weapons"),
+                tab("training", "Training"),
+                tab("travel", "Travel"),
+                tab("bonds", "Bonds"),
+                player -> tab("spell", "Spell"),
+                forms,
+                tab("rivals", "Rivals"),
+                player -> true,
+                tab("rival-admin", "All rivals"),
+                player -> true,
+                (what, who) -> {},
+                player -> true);
+
+        HubPage page = pages.stream()
+                .filter(p -> p.id().equals("helixcore:forms"))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(page.content().apply(PlayerId.of(java.util.UUID.randomUUID())))
+                .anyMatch(e -> e instanceof net.ofatech.controlcore.domain.model.hub.HubElement.Field);
+    }
+
+    @Test
     void thePagesAreMadeWithTheirIdsAndTranslatedNames() {
         List<HubPage> pages = HubPages.all(
                 player -> tab("info", "Info card"),
