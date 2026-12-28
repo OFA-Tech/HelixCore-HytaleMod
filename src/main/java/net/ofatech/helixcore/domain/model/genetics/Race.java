@@ -6,6 +6,7 @@ import java.util.Map;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.guard.Guard;
 import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.domain.model.power.Contribution;
 
 /**
  * A preset a player picks to start a character: it only decides the DNA they begin with. What they are afterwards
@@ -23,12 +24,27 @@ public record Race(String id, String name, Map<String, Locus> loci, String descr
     /** The race that exists by itself: no genes, so a player of it carries no DNA. */
     public static final Race HUMAN = new Race("helixcore:human", HUMAN_NAME.fallbackText(), Map.of());
 
+    private static final Text TRORK_NAME = Text.key("helixcore.race.trork", "Trork");
+
+    // The numbers are Trork_Warrior's 61 health and speed 8 against the nine peoples' middle, 74 and 8.
+    public static final Gene TRORK_GENE = Gene.of(
+            "helixcore:trork",
+            new Gene.Allele(
+                    "trork",
+                    0,
+                    List.of(
+                            new Contribution.Look("model", "Trork"),
+                            new Contribution.TraitBonus("helixcore:max-health", -13))));
+
+    public static final Race TRORK = new Race(
+            "helixcore:trork", TRORK_NAME.fallbackText(), Map.of(TRORK_GENE.id(), new Fixed("trork", "trork")));
+
     /** The races HelixCore ships, as opposed to those of packs and mods. */
-    public static final List<Race> SHIPPED = List.of(HUMAN);
+    public static final List<Race> SHIPPED = List.of(HUMAN, TRORK);
 
     /** The name to show: translated for HelixCore's own race, as written for one of a pack or mod. */
     public Text nameText() {
-        return id.equals(HUMAN.id) && name.equals(HUMAN.name) ? HUMAN_NAME : Text.of(name);
+        return equals(HUMAN) ? HUMAN_NAME : equals(TRORK) ? TRORK_NAME : Text.of(name);
     }
 
     /** A race with no description. */

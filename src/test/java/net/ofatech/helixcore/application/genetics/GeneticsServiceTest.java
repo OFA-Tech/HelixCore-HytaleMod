@@ -568,6 +568,18 @@ class GeneticsServiceTest {
     }
 
     @Test
+    void aPickedTrorkWearsTheGamesTrorkBodyWithItsHealth() {
+        powers.register(new Trait("helixcore:max-health", Trait.Stacking.ADD, 0));
+        genetics.register("helixcore", Entries.BUILT_IN, Race.TRORK_GENE);
+        Race.SHIPPED.forEach(race -> genetics.register("helixcore", Entries.BUILT_IN, race));
+
+        assertThat(genetics.pick(ANA, Race.TRORK.id())).isEqualTo("You are now of the race Trork.");
+
+        assertThat(powers.looks(ANA)).containsEntry("model", "Trork");
+        assertThat(powers.trait(ANA, "helixcore:max-health")).isEqualTo(-13);
+    }
+
+    @Test
     void humanIsNamedInThePlayersLanguage() {
         genetics.register("helixcore", Entries.BUILT_IN, Race.HUMAN);
         Refusals.words((player, text) ->

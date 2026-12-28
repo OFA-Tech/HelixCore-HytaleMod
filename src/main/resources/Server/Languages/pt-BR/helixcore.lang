@@ -742,6 +742,7 @@ tree.upgrade = Melhorar
 tree.buy = Comprar
 tree.points = {points} ponto(s) de habilidade
 race.human = Humano
+race.trork = Trork
 race.intro = Sua raça decide o DNA com que você começa. O que você se torna depois depende de você.
 race.blood = Seu sangue até agora: {names}. Escolha outra linhagem para misturar.
 race.chose = Você escolheu {choices}.

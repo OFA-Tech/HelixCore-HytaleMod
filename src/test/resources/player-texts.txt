@@ -77,7 +77,7 @@ domain/model/creature/Area.java 2
 domain/model/creature/Creature.java 3
 domain/model/creature/CreatureMemory.java 5
 domain/model/genetics/Gene.java 4
-domain/model/genetics/Race.java 2
+domain/model/genetics/Race.java 3
 domain/model/genetics/Species.java 2
 domain/model/group/Bond.java 1
 domain/model/group/Faction.java 2

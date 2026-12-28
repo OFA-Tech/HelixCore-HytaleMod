@@ -742,6 +742,7 @@ tree.upgrade = Upgrade
 tree.buy = Buy
 tree.points = {points} skill point(s)
 race.human = Human
+race.trork = Trork
 race.intro = Your race decides the DNA you start with. What you become after that is up to you.
 race.blood = Your blood so far: {names}. Choose another bloodline to mix with it.
 race.chose = You chose {choices}.

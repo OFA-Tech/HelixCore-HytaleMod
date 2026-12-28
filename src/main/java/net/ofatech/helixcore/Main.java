@@ -2096,7 +2096,8 @@ public final class Main extends JavaPlugin {
         powers.onChange(
                 player -> genetics.speciesSignal(player).ifPresent(signal -> progress.signal(player, signal, 1)));
         // A character with no DNA is asked for a race when they enter a world, and can ask again with a command.
-        genetics.register("helixcore", Entries.BUILT_IN, Race.HUMAN);
+        genetics.register("helixcore", Entries.BUILT_IN, Race.TRORK_GENE);
+        Race.SHIPPED.forEach(race -> genetics.register("helixcore", Entries.BUILT_IN, race));
         Instant racesShipped = JsonShippedRaces.since(
                 saved(saves, "shipped-races.json", JsonShippedRaces.FORMAT), Instant.now(), errors);
         controlCore.events().subscribe(PlayerEnteredWorld.class, entered -> {
