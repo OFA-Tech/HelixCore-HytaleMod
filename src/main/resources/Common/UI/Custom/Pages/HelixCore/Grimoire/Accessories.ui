@@ -24,7 +24,7 @@ $C.@PageOverlay {
     Background: $K.@Cover;
     Padding: (Full: 42);
 
-    Label {
+    Label #Heading {
       Text: "Accessories";
       Anchor: (Height: 44, Bottom: 8);
       Style: (FontSize: 22, RenderBold: true, TextColor: $K.@OnCover, HorizontalAlignment: Center, VerticalAlignment: Center);
@@ -58,7 +58,7 @@ $C.@PageOverlay {
         Style: @SlotStyle;
       }
 
-      Label {
+      Label #Yours {
         Text: "Your items";
         Anchor: (Height: 22, Bottom: 6);
         Style: (FontSize: 13, RenderBold: true, TextColor: $K.@Title, VerticalAlignment: Center);

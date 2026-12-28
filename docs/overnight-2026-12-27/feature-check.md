@@ -17,6 +17,8 @@ Each was seen to fail in a test first.
 - A race reset page closed and reopened within 30 seconds no longer counts the earlier press.
 - The three themed Accessories pages name the slot picture as the file is spelled (not seen in game).
 - A pack's `homes` that is not an object is reported; a refused `items` entry changes no slot.
+- The old hub's three header buttons and the Accessories page's two headings are translated (pt-BR and es-ES need a
+  native speaker).
 - `tracking().track` with a contract's id works for a group that is not the selected one.
 
 ## Row counts

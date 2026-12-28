@@ -24,6 +24,8 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.annotation.Nonnull;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.hud.Droppable;
 import net.ofatech.helixcore.application.hud.HubSession;
 import net.ofatech.helixcore.application.hud.LateAnswer;
@@ -110,6 +112,11 @@ public final class HytaleHub {
             click(events, "#Wheel", HubSession.OPEN_WHEEL);
             click(events, "#Accessories", HubSession.OPEN_ACCESSORIES);
             click(events, "#CloseButton", "close");
+            commands.set("#Wheel.Text", Refusals.said(player, Text.key("helixcore.hub.button_wheel", "Skill wheel")));
+            commands.set(
+                    "#Accessories.Text",
+                    Refusals.said(player, Text.key("helixcore.hub.button_accessories", "Accessories")));
+            commands.set("#CloseButton.Text", Refusals.said(player, Text.key("helixcore.hub.button_close", "Close")));
             draw(commands, events, session.view(), look);
         }
 

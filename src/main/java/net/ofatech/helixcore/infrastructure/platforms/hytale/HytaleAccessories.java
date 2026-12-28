@@ -116,6 +116,9 @@ public final class HytaleAccessories {
                         new EventData().append(Event.GRID, grid).append(Event.DOUBLE, "yes"),
                         false);
             }
+            commands.set(
+                    "#Heading.Text", Refusals.said(player, Text.key("helixcore.accessories.title", "Accessories")));
+            commands.set("#Yours.Text", Refusals.said(player, Text.key("helixcore.accessories.yours", "Your items")));
             draw(commands, ref, store, help());
         }
 

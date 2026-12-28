@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: the old hub's Skill wheel, Accessories and Close buttons and the Accessories page's headings were in English
+  for everyone.
 - Fixed: closing the race reset page and opening it again within 30 seconds let one press replace your race and use
   the item. A page now asks twice by itself.
 - Fixed: the Accessories page asked for its slot picture by the wrong capitals.
