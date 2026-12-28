@@ -3972,4 +3972,17 @@ class AdoptedCreatureTest {
         assertThat(essence.get(ANA)).isEqualTo(45);
         cheaper.close();
     }
+
+    // v0.1.0 could not write a record under the server's Gson, so a camp in its folder can list members with none.
+    @Test
+    void campMembersWithoutARecordAreNotTakenForDeadAndGetOneWhenTheCampIsFinished(@TempDir Path folder) {
+        SummonService service = withRecords(diskRecords(folder));
+        Camp camp = Camp.founded(UUID.randomUUID(), "trork", "trork", new BlockSpot("default", 0, 70, 0));
+        UUID member = UUID.randomUUID();
+
+        assertThat(service.dead(camp.id())).isEmpty();
+        assertThat(service.embody(member, camp.centre())).isFalse();
+        assertThat(service.settle(List.of(member), camp)).isTrue();
+        assertThat(diskRecords(folder).load()).extracting(Individual::id).containsExactly(member);
+    }
 }
