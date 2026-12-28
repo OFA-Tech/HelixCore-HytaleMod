@@ -121,6 +121,7 @@ class ConstructServiceTest {
         designs.save(ANA, "Hammer", 1);
         var tab = net.ofatech.helixcore.application.hud.HubTabs.constructs(designs);
         var session = new net.ofatech.helixcore.application.hud.HubSession(ANA, List.of(tab));
+        assertThat(tab.page(ANA).cards()).extracting(card -> card.title()).containsExactly("Hammer");
         String delete = tab.page(ANA).cards().getFirst().action();
 
         session.act(delete);

@@ -1,6 +1,6 @@
 # HelixCore feature check, 2026-12-27
 
-Mutation-checked on `feat/bestiary-guide`: Commands (133 proven) and Screens and buttons (127 proven); proof required the named test to fail an assertion. ControlCore 0.30.0 rows were unavailable on this branch.
+Mutation-checked on `feat/bestiary-guide`: Commands (133 proven) and Screens and buttons (165 proven); proof required the named test to fail an assertion. ControlCore 0.30.0 rows were unavailable on this branch.
 
 Taken from the code on `feat/controlcore-0.30-buttons` (everything on `feat/bestiary-guide`, plus the ControlCore 0.30.0
 work). Rows that exist only with ControlCore 0.30.0 are on that local branch. The in-game column is for the lead.
@@ -418,7 +418,7 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | Accessories — Game Back | Use shared Back | Dismisses the page. | none | not tested | |
 | Training drill page | Click Train on an installed drill in Training | Shows timed strike or sequence mode and results. | DrillSessionTest#theMarkerTurnsRoundAtTheEndOfTheTrack | not tested | |
 | Training drill — Strike | Click Strike as the marker nears the target | Records perfect, good or miss based on timing. | DrillSessionTest#aStrikeOnTheTargetIsPerfectNextToItGoodAndElsewhereOrNeverAMiss | not tested | |
-| Training drill — Train again | Finish the round, then click Train again | Starts a new round. | none | not tested | |
+| Training drill — Train again | Finish the round, then click Train again | Starts a new round. | `DrillSessionTest#aStrikeOnTheTargetIsPerfectNextToItGoodAndElsewhereOrNeverAMiss` | not tested | |
 | Training drill — Leave | Click Leave | Closes the drill. | none | not tested | |
 | Keymaps — Character | Set/check Character under HelixCore Keymaps, then press the binding | Opens `/hx-hub`; default Alt + Ability 4. | none | not tested | |
 | Keymaps — Read scroll | Bind Read scroll, hold a valid scroll or reset item and press the binding | Reads the scroll or opens the reset picker. No default binding. | none | not tested | |
@@ -451,13 +451,13 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | Training drill — Key 4 | Open a sequence drill and press 4 as prompted | Accepts the correct step or ends the round on a wrong key. | none | not tested | |
 | /hx-hub — Character page | `/hx-hub` → Character | Level, XP and resource bars; rank, attributes, age, air, exposure, needs, lineage, standings, genes, path-choice cards when available. | CharacterTabTest#itShowsLevelRankAttributesGeneStandingAndChoicesAndAPressChooses | not tested | |
 | /hx-hub — Character — +1 attribute | `/hx-hub` → Character: With an unspent point, click +1. | Spends one point on that attribute. | ScreensTest#spendingSeveralPointsAtOnceTakesTwoPressesAndOnePointTakesOne | not tested | |
-| /hx-hub — Character — +N attribute | `/hx-hub` → Character: When several points fit, click the bulk button twice. | Spends the displayed number after confirmation. | none | not tested | |
+| /hx-hub — Character — +N attribute | `/hx-hub` → Character: When several points fit, click the bulk button twice. | Spends the displayed number after confirmation. | `ScreensTest#spendingSeveralPointsAtOnceTakesTwoPressesAndOnePointTakesOne` | not tested | |
 | /hx-hub — Character — Choose path | `/hx-hub` → Character: On an available path choice, click Choose. | Saves the choice and shows chosen/locked alternatives. | CharacterTabTest#itShowsLevelRankAttributesGeneStandingAndChoicesAndAPressChooses | not tested | |
 | Mod Hub — Character page | /cc-hub → Mod Hub → Character | Level, XP and resource bars; rank, attributes, age, air, exposure, needs, lineage, standings, genes, path-choice cards when available. | none | not tested | |
 | Mod Hub — Character — +1 attribute | /cc-hub → Mod Hub → Character: With an unspent point, click +1. | Spends one point on that attribute. | none | not tested | |
 | Mod Hub — Character — +N attribute | /cc-hub → Mod Hub → Character: When several points fit, click the bulk button twice. | Spends the displayed number after confirmation. | none | not tested | |
 | Mod Hub — Character — Choose path | /cc-hub → Mod Hub → Character: On an available path choice, click Choose. | Saves the choice and shows chosen/locked alternatives. | none | not tested | |
-| /hx-hub — Skills page | `/hx-hub` → Skills | Skill-tree cards with learned/total progress and points. | none | not tested | |
+| /hx-hub — Skills page | `/hx-hub` → Skills | Skill-tree cards with learned/total progress and points. | `SystemServicesTest#theHubListsTreesAndClaimsAQuestWithoutACommand` | not tested | |
 | /hx-hub — Skills — Open tree | `/hx-hub` → Skills: Click Open on a tree card. | Opens its custom Skill Tree page. | SystemServicesTest#theHubListsTreesAndClaimsAQuestWithoutACommand | not tested | |
 | Mod Hub — Skills page | /cc-hub → Mod Hub → Skills | Skill-tree cards with learned/total progress and points. | none | not tested | |
 | Mod Hub — Skills — Open tree | /cc-hub → Mod Hub → Skills: Click Open on a tree card. | Opens its custom Skill Tree page. | none | not tested | |
@@ -556,21 +556,21 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | /hx-hub — Summons — Call unnamed summon | `/hx-hub` → Summons: Click Call on an available kind. | Calls one instance. | NamedSummonTest#theButtonsOfAKindRunOffThePageThreadToo | not tested | |
 | /hx-hub — Summons — Dismiss unnamed summons | `/hx-hub` → Summons: Click Dismiss on Send them away. | Dismisses unnamed summons. | NamedSummonTest#theButtonsOfAKindRunOffThePageThreadToo | not tested | |
 | /hx-hub — Summons — Name unnamed summon | `/hx-hub` → Summons: Type a name on an eligible active summon, then Name. | Creates a saved named record. | NamedSummonTest#theHubNamesFromATextFieldOffThePageThread | not tested | |
-| /hx-hub — Summons — Choose gift recipient | `/hx-hub` → Summons: Type a player name and click Choose. | Shows eligible creatures available to give to that player. | none | not tested | |
-| /hx-hub — Summons — Give creature to player | `/hx-hub` → Summons: Pick a recipient, then click Give twice on an adopted creature. | Sends the transfer offer to that player. | none | not tested | |
-| /hx-hub — Summons — Give to group | `/hx-hub` → Summons: With a group selected, click Give to group twice. | Transfers the creature to the selected group if allowed. | none | not tested | |
-| /hx-hub — Summons — Accept creature gift | `/hx-hub` → Summons: Click Accept on the incoming creature card. | Accepts the offered creature. | none | not tested | |
-| /hx-hub — Summons — Collect creature gear | `/hx-hub` → Summons: Click Collect on a waiting gear card. | Returns waiting gear to inventory. | none | not tested | |
-| /hx-hub — Summons — Call retained creature | `/hx-hub` → Summons: Click Call on an available saved creature. | Calls that individual, keeping its saved state. | none | not tested | |
-| /hx-hub — Summons — Send away retained creature | `/hx-hub` → Summons: Click Send away on a live called creature. | Dismisses the body while keeping its saved record. | none | not tested | |
+| /hx-hub — Summons — Choose gift recipient | `/hx-hub` → Summons: Type a player name and click Choose. | Shows eligible creatures available to give to that player. | `AdoptedCreatureTest#theSummonsTabGivesToATypedPlayerAndShowsThemTheOffer` | not tested | |
+| /hx-hub — Summons — Give creature to player | `/hx-hub` → Summons: Pick a recipient, then click Give twice on an adopted creature. | Sends the transfer offer to that player. | `AdoptedCreatureTest#theSummonsTabGivesToATypedPlayerAndShowsThemTheOffer` | not tested | |
+| /hx-hub — Summons — Give to group | `/hx-hub` → Summons: With a group selected, click Give to group twice. | Transfers the creature to the selected group if allowed. | `AdoptedCreatureTest#theHubGivesToTheGroupShownEvenWhenTheSelectionChangesBetweenPresses` | not tested | |
+| /hx-hub — Summons — Accept creature gift | `/hx-hub` → Summons: Click Accept on the incoming creature card. | Accepts the offered creature. | `AdoptedCreatureTest#theSummonsTabGivesToATypedPlayerAndShowsThemTheOffer` | not tested | |
+| /hx-hub — Summons — Collect creature gear | `/hx-hub` → Summons: Click Collect on a waiting gear card. | Returns waiting gear to inventory. | `GearCommandsTest#theWaitingCardIsGoneAfterCollectOnTheNextDraw` | not tested | |
+| /hx-hub — Summons — Call retained creature | `/hx-hub` → Summons: Click Call on an available saved creature. | Calls that individual, keeping its saved state. | `NamedSummonTest#theHubCallsRenamesAndSendsAway` | not tested | |
+| /hx-hub — Summons — Send away retained creature | `/hx-hub` → Summons: Click Send away on a live called creature. | Dismisses the body while keeping its saved record. | `NamedSummonTest#theHubCallsRenamesAndSendsAway` | not tested | |
 | /hx-hub — Summons — Call missing-body creature | `/hx-hub` → Summons: Click Call twice when its prior body could not be found. | Acknowledges the risk and calls the creature if allowed. | none | not tested | |
 | /hx-hub — Summons — Send away missing-body creature | `/hx-hub` → Summons: Click Send away twice when its prior body could not be found. | Acknowledges the risk and records the creature as away if allowed. | none | not tested | |
 | /hx-hub — Summons — Revive retained creature | `/hx-hub` → Summons: Wait out the delay, have the displayed cost, then click Revive twice. | Revives the saved creature. | none | not tested | |
 | /hx-hub — Summons — Tell: order | `/hx-hub` → Summons: Click Tell on a called creature. | Cycles its order to the one shown on the button. | none | not tested | |
-| /hx-hub — Summons — Rename retained creature | `/hx-hub` → Summons: Enter a new name and click Rename. | Saves the new name. | none | not tested | |
+| /hx-hub — Summons — Rename retained creature | `/hx-hub` → Summons: Enter a new name and click Rename. | Saves the new name. | `NamedSummonTest#theHubCallsRenamesAndSendsAway` | not tested | |
 | /hx-hub — Summons — Give held item | `/hx-hub` → Summons: Hold allowed gear, then click Give held item. | Transfers that item to the creature. | none | not tested | |
-| /hx-hub — Summons — Take gear back | `/hx-hub` → Summons: Click Take item back on a stored item card. | Returns that item if the shown gear still matches. | none | not tested | |
-| /hx-hub — Summons — Release retained creature | `/hx-hub` → Summons: Click Release twice. | Removes the retained relationship with the consequences shown. | none | not tested | |
+| /hx-hub — Summons — Take gear back | `/hx-hub` → Summons: Click Take item back on a stored item card. | Returns that item if the shown gear still matches. | `GearCommandsTest#takeBackThroughTheSummonsTab` | not tested | |
+| /hx-hub — Summons — Release retained creature | `/hx-hub` → Summons: Click Release twice. | Removes the retained relationship with the consequences shown. | `NamedSummonTest#theHubReleasesOnTheSecondPressAndAsksAgainWhenTheConsequencesChanged` | not tested | |
 | Mod Hub — Summons page (needs ControlCore 0.30.0) | /cc-hub → Mod Hub → Summons | Available kinds, active unnamed summons, personal retained creatures, incoming gifts and waiting gear. | none | not tested | |
 | Mod Hub — Summons — Call unnamed summon (needs ControlCore 0.30.0) | /cc-hub → Mod Hub → Summons: Click Call on an available kind. | Calls one instance. | none | not tested | |
 | Mod Hub — Summons — Dismiss unnamed summons (needs ControlCore 0.30.0) | /cc-hub → Mod Hub → Summons: Click Dismiss on Send them away. | Dismisses unnamed summons. | none | not tested | |
@@ -586,7 +586,7 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | Mod Hub — Summons — Give held item (needs ControlCore 0.30.0) | /cc-hub → Mod Hub → Summons: Hold allowed gear, then click Give held item. | Transfers that item to the creature. | none | not tested | |
 | Mod Hub — Summons — Take gear back (needs ControlCore 0.30.0) | /cc-hub → Mod Hub → Summons: Click Take item back on a stored item card. | Returns that item if the shown gear still matches. | none | not tested | |
 | Mod Hub — Summons — Release retained creature (needs ControlCore 0.30.0) | /cc-hub → Mod Hub → Summons: Click Release twice. | Removes the retained relationship with the consequences shown. | none | not tested | |
-| /hx-hub — Constructs page | `/hx-hub` → Constructs | Saved blueprint cards with each size and current selection. | none | not tested | |
+| /hx-hub — Constructs page | `/hx-hub` → Constructs | Saved blueprint cards with each size and current selection. | `ConstructServiceTest#theSecondPressDeletesTheShapeShown` | not tested | |
 | /hx-hub — Constructs — Choose | `/hx-hub` → Constructs: Click Choose on another blueprint. | Selects the blueprint used by the construct power. | none | not tested | |
 | /hx-hub — Constructs — Delete | `/hx-hub` → Constructs: Click Delete twice on a saved blueprint. | Deletes the blueprint. | `ConstructServiceTest#theSecondPressDeletesTheShapeShown` | not tested | |
 | Mod Hub — Constructs page | /cc-hub → Mod Hub → Constructs | Saved blueprint cards with each size and current selection. | none | not tested | |
@@ -604,16 +604,16 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | /hx-hub — Travel — Go | `/hx-hub` → Travel: Click Go on an available destination. | Travels to it or reports why travel failed. | none | not tested | |
 | Mod Hub — Travel page | /cc-hub → Mod Hub → Travel | Known destinations with available/locked travel cards. | none | not tested | |
 | Mod Hub — Travel — Go | /cc-hub → Mod Hub → Travel: Click Go on an available destination. | Travels to it or reports why travel failed. | none | not tested | |
-| /hx-hub — Bonds page | `/hx-hub` → Bonds | Current bond cards sorted for the player. | none | not tested | |
+| /hx-hub — Bonds page | `/hx-hub` → Bonds | Current bond cards sorted for the player. | `BondServiceTest#theBondsTabShowsTheStageAndEndsOnlyOnTheSecondPress` | not tested | |
 | /hx-hub — Bonds — End | `/hx-hub` → Bonds: Click End twice on a bond. | Ends that bond if still present. | BondServiceTest#theBondsTabShowsTheStageAndEndsOnlyOnTheSecondPress | not tested | |
 | Mod Hub — Bonds page | /cc-hub → Mod Hub → Bonds | Current bond cards sorted for the player. | none | not tested | |
 | Mod Hub — Bonds — End | /cc-hub → Mod Hub → Bonds: Click End twice on a bond. | Ends that bond if still present. | none | not tested | |
-| /hx-hub — Spell page | `/hx-hub` → Spell | Known elements and shapes, strength controls and compose card. | none | not tested | |
-| /hx-hub — Spell — Choose element | `/hx-hub` → Spell: Click Choose on a known element. | Changes the selected element. | none | not tested | |
-| /hx-hub — Spell — Choose shape | `/hx-hub` → Spell: Click Choose on a known shape. | Changes the selected shape. | none | not tested | |
-| /hx-hub — Spell — Weaker | `/hx-hub` → Spell: Click Weaker. | Reduces strength, down to 1. | none | not tested | |
-| /hx-hub — Spell — Stronger | `/hx-hub` → Spell: Click Stronger. | Increases strength, up to your limit. | none | not tested | |
-| /hx-hub — Spell — Compose | `/hx-hub` → Spell: Choose both parts, then click Compose. | Builds the spell choice with the displayed strength. | none | not tested | |
+| /hx-hub — Spell page | `/hx-hub` → Spell | Known elements and shapes, strength controls and compose card. | `CustomSpellServiceTest#aSpellIsComposedFromLearntPartsAndCastForWhatTheyCost` | not tested | |
+| /hx-hub — Spell — Choose element | `/hx-hub` → Spell: Click Choose on a known element. | Changes the selected element. | `CustomSpellServiceTest#aSpellIsComposedFromLearntPartsAndCastForWhatTheyCost` | not tested | |
+| /hx-hub — Spell — Choose shape | `/hx-hub` → Spell: Click Choose on a known shape. | Changes the selected shape. | `CustomSpellServiceTest#aSpellIsComposedFromLearntPartsAndCastForWhatTheyCost` | not tested | |
+| /hx-hub — Spell — Weaker | `/hx-hub` → Spell: Click Weaker. | Reduces strength, down to 1. | `CustomSpellServiceTest#aSpellIsComposedFromLearntPartsAndCastForWhatTheyCost` | not tested | |
+| /hx-hub — Spell — Stronger | `/hx-hub` → Spell: Click Stronger. | Increases strength, up to your limit. | `CustomSpellServiceTest#aSpellIsComposedFromLearntPartsAndCastForWhatTheyCost` | not tested | |
+| /hx-hub — Spell — Compose | `/hx-hub` → Spell: Choose both parts, then click Compose. | Builds the spell choice with the displayed strength. | `CustomSpellServiceTest#aSpellIsComposedFromLearntPartsAndCastForWhatTheyCost` | not tested | |
 | Mod Hub — Spell page | /cc-hub → Mod Hub → Spell | Known elements and shapes, strength controls and compose card. | none | not tested | |
 | Mod Hub — Spell — Choose element | /cc-hub → Mod Hub → Spell: Click Choose on a known element. | Changes the selected element. | none | not tested | |
 | Mod Hub — Spell — Choose shape | /cc-hub → Mod Hub → Spell: Click Choose on a known shape. | Changes the selected shape. | none | not tested | |
@@ -623,7 +623,7 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | /hx-hub — Info card page | `/hx-hub` → Info card | Character info of the player looked at or selected plus online player cards. | InfoTabTest#thePlayerLookedAtIsShownFirstAndTheOthersCanBePicked | not tested | |
 | /hx-hub — Info card — Look | `/hx-hub` → Info card: Click Look beside an online player. | Shows the chosen player's info in your own view. | InfoTabTest#aPickedPlayerReplacesTheOneLookedAt | not tested | |
 | Mod Hub — Info card page | /cc-hub → Mod Hub → Info card | Character info of the player looked at or selected plus online player cards. | `HubPagesTest#eachModHubPageShowsItsOwnTab` | not tested | |
-| Mod Hub — Info card — Look | /cc-hub → Mod Hub → Info card: Click Look beside an online player. | Shows the chosen player's info in your own view. | none | not tested | |
+| Mod Hub — Info card — Look | /cc-hub → Mod Hub → Info card: Click Look beside an online player. | Shows the chosen player's info in your own view. | `HubPagesTest#lookOnTheInfoPageShowsThatPlayerToTheOneWhoClickedOnly` | not tested | |
 | /hx-hub — Actions page | `/hx-hub` → Actions | Permission-filtered command topics; selecting a topic shows its commands. | CommandScreenTest#topicsLeadToCommandsAndOnlyThoseThePlayerMayRun | not tested | |
 | /hx-hub — Actions — Open topic | `/hx-hub` → Actions: Click Open on a topic card. | Lists its allowed commands. | CommandScreenTest#topicsLeadToCommandsAndOnlyThoseThePlayerMayRun | not tested | |
 | /hx-hub — Actions — Choose command | `/hx-hub` → Actions: Click Choose on an allowed command card. | Opens its argument and Run view. | CommandScreenTest#pickedAndTypedValuesReachTheHandlerInOrderThroughItsGate | not tested | |
@@ -664,8 +664,8 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | /hx-hub — All groups — Release unowned creature | `/hx-hub` → All groups: Click Release twice on an unowned creature. | Releases the retained creature. | none | not tested | |
 | /hx-hub — All groups — Release absent creature | `/hx-hub` → All groups: Click Release twice on an absent owner's creature. | Releases the retained creature. | none | not tested | |
 | /hx-hub — All groups — Revive creature as admin | `/hx-hub` → All groups: Click Revive on an eligible dead creature. | Revives the creature by the admin path. | none | not tested | |
-| /hx-hub — All groups — Search named summons | `/hx-hub` → All groups: Type owner/name search and click Search. | Lists matching saved names and owners. | none | not tested | |
-| /hx-hub — All groups — Reset name | `/hx-hub` → All groups: Click Reset name twice on a search result. | Resets that saved name. | none | not tested | |
+| /hx-hub — All groups — Search named summons | `/hx-hub` → All groups: Type owner/name search and click Search. | Lists matching saved names and owners. | `NamedSummonTest#theAdminHubShowsSomeNamesSaysHowManyMoreAndSearches` | not tested | |
+| /hx-hub — All groups — Reset name | `/hx-hub` → All groups: Click Reset name twice on a search result. | Resets that saved name. | `NamedSummonTest#anAdminTakesANameInTheHubWithTwoPresses` | not tested | |
 | /hx-hub — All groups — Start camp | `/hx-hub` → All groups: Click Start on a stopped camp. | Resumes the camp. | CampDriverTest#theAllGroupsTabStopsStartsRanksAndRemovesACamp | not tested | |
 | /hx-hub — All groups — Stop camp | `/hx-hub` → All groups: Click Stop on a running camp. | Stops the camp. | CampDriverTest#theAllGroupsTabStopsStartsRanksAndRemovesACamp | not tested | |
 | /hx-hub — All groups — Set camp member rank | `/hx-hub` → All groups: Type rank next to a member and click Set rank. | Changes their rank; CC page shows member read-only. | CampDriverTest#theAllGroupsTabStopsStartsRanksAndRemovesACamp | not tested | |
@@ -754,7 +754,7 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | /hx-hub — All groups — Camp read-only card | `/hx-hub` → All groups: Inspect an unmanageable camp or game village. | Shows its status without destructive options. | CampDriverTest#aVillageOfTheGameCannotBeStoppedStartedOrRemoved | not tested | |
 | Mod Hub — All groups — Camp read-only card (needs ControlCore 0.30.0) | /cc-hub → Mod Hub → All groups: Inspect an unmanageable camp or game village. | Shows its status without destructive options. | none | not tested | |
 | Mod Hub — All groups — Camp member rank, read-only card (needs ControlCore 0.30.0) | /cc-hub → Mod Hub → All groups: Inspect a member on the ControlCore page. | Displays rank; editing uses the legacy page. | none | not tested | |
-| /hx-hub — All groups — Named search overflow card | `/hx-hub` → All groups: Search when more saved names match than the display cap. | Shows that more entries exist. | none | not tested | |
+| /hx-hub — All groups — Named search overflow card | `/hx-hub` → All groups: Search when more saved names match than the display cap. | Shows that more entries exist. | `NamedSummonTest#theAdminHubShowsSomeNamesSaysHowManyMoreAndSearches` | not tested | |
 | Mod Hub — All groups — Named search overflow card (needs ControlCore 0.30.0) | /cc-hub → Mod Hub → All groups: Search when more saved names match than the display cap. | Shows that more entries exist. | none | not tested | |
 | /hx-hub — All groups — Retained creature ties/status card | `/hx-hub` → All groups: Search or inspect retained creatures as admin. | Shows ties and status if available. | none | not tested | |
 | Mod Hub — All groups — Retained creature ties/status card (needs ControlCore 0.30.0) | /cc-hub → Mod Hub → All groups: Search or inspect retained creatures as admin. | Shows ties and status if available. | none | not tested | |
@@ -764,7 +764,7 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | Mod Hub — Weapons — Current weapon card | /cc-hub → Mod Hub → Weapons: Wield a weapon on an evolution line. | Shows current rung/mastery; finished rung is marked complete. | none | not tested | |
 | /hx-hub — Weapons — Locked evolution card | `/hx-hub` → Weapons: Fail the next form's requirements. | Shows its refusal and hides Evolve. | none | not tested | |
 | Mod Hub — Weapons — Locked evolution card | /cc-hub → Mod Hub → Weapons: Fail the next form's requirements. | Shows its refusal and hides Evolve. | none | not tested | |
-| /hx-hub — Info card — Looked-at or selected player details card | `/hx-hub` → Info card: Look at a player or use Look. | Shows the person's character information. | none | not tested | |
+| /hx-hub — Info card — Looked-at or selected player details card | `/hx-hub` → Info card: Look at a player or use Look. | Shows the person's character information. | `InfoTabTest#aPickedPlayerReplacesTheOneLookedAt` | not tested | |
 | Mod Hub — Info card — Looked-at or selected player details card | /cc-hub → Mod Hub → Info card: Look at a player or use Look. | Shows the person's character information. | none | not tested | |
 | /hx-hub — Actions — Command answer card | `/hx-hub` → Actions: Run a command that responds. | Shows each response line in its own card. | CommandScreenTest#pickedAndTypedValuesReachTheHandlerInOrderThroughItsGate | not tested | |
 | Actions - topic list | `/hx-hub` > Actions | One card per command group you may use: . | none | not tested | |

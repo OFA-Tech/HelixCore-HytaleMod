@@ -3428,6 +3428,7 @@ class AdoptedCreatureTest {
         assertThat(buttons(tab, ANA)).containsExactly("Choose", "Give to group");
 
         tab.slow(ANA, "give-to", "", "Bo").orElseThrow().work().get();
+        assertThat(buttons(tab, ANA)).contains("Give");
         assertThat(press(tab, ANA, "Give")).contains("60 seconds");
         press(tab, BO, "Accept");
 
