@@ -182,6 +182,7 @@ class QuestResetTest {
         comeAndTick();
         kill(1);
 
+        at("2026-12-03T12:00:00+05:30[Asia/Kolkata]");
         at("2026-12-07T03:59:59+05:30[Asia/Kolkata]");
         assertThat(count()).isEqualTo(1);
 
