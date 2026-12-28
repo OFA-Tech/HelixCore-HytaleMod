@@ -109,7 +109,8 @@ class ScienceCoreLinkTest {
         assertThat(Air.EARTH).as("the fallback uses the same shares").isEqualTo(given.get(0));
 
         stops.forEach(Runnable::run);
-        assertThat(given).last().isEqualTo(Air.EARTH);
+        // The same value twice today, so only the count shows the hand-back.
+        assertThat(given).hasSize(2).last().isEqualTo(Air.EARTH);
     }
 
     @Test
