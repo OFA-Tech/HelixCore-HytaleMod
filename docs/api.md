@@ -468,8 +468,8 @@ var tracked = api.tracking().track(player, "demo:hunt");
 your mod passes in. Your mod decides who may make it. What a call does check are the rules of the thing itself, such
 as a group's permissions for the acting player. Calls also do not ask twice, as some commands do.
 
-Some of what a player meets before a button works is not part of the call: `tribes().befriend` and `buyWood` do not
-ask where the player stands, as the Home cards do (the price and the group right still apply); `forms().enter` takes no
+Some of what a player meets before a button works is not part of the call: `tribes().befriend` does not
+ask where the player stands, as the Home card does (the price and the group right still apply); `forms().enter` takes no
 ability cost (the form's own cooldown holds); `genetics().assign` takes no reset item.
 
 `admin` below is `ofatech.helixcore.admin`, `rivals` is `ofatech.helixcore.rivals` and `encounters` is
@@ -697,7 +697,7 @@ api.tribes().rule(new CampRule() {
 });
 ```
 
-`befriend(player, camp)` ties the player's chosen group to a camp for 20 of their berries, `part(player, camp)` and `untie(camp)` end it, and `of(groupId)` lists a group's camps. `buyWood(player, camp)` lets a member of the tied group with the creatures right buy 10 of the camp's wood for 10 berries; the camp keeps 100 trunks, and wood with no room in the bag goes back with its berries. `raid(player, camp)` lets a player at war with that group take 10 wood while standing in the camp with none of its warriors within 16 blocks, once a day for each camp; it is never possible on a village or while camp warriors do not fight in group wars, and it waits for the player's world. `befriend` can wait for the player's world, so do not call it holding the thread of another world. The camp's members count towards the group's creature limit; a group can end up over it (a lowered limit, a returning camp mod, an heir), and nobody is removed. If an admin raises the camps-per-group limit above 1, the camp card seen from far away shows only one of them.
+`befriend(player, camp)` ties the player's chosen group to a camp for 20 of their berries, `part(player, camp)` and `untie(camp)` end it, and `of(groupId)` lists a group's camps. `buyWood(player, camp)` lets a member of the tied group with the creatures right buy 10 of the camp's wood for 10 berries while standing in it; the camp keeps 100 trunks, and wood with no room in the bag goes back with its berries. `raid(player, camp)` lets a player at war with that group take 10 wood while standing in the camp with none of its warriors within 16 blocks, once a day for each camp; it is never possible on a village or while camp warriors do not fight in group wars, and it waits for the player's world. `befriend` can wait for the player's world, so do not call it holding the thread of another world. The camp's members count towards the group's creature limit; a group can end up over it (a lowered limit, a returning camp mod, an heir), and nobody is removed. If an admin raises the camps-per-group limit above 1, the camp card seen from far away shows only one of them.
 
 `neighbours(player, camp)` gives what the camp's card tells a member of the tied group: the nearest 4 camps of the same world within 400 blocks, each with `WAR`, `WAR_SOON`, `ALLY` or `NEUTRAL`. It is empty for anyone else and while the groups cannot be read.
 

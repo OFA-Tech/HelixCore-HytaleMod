@@ -21,8 +21,8 @@ call what", says so. No server permission is checked by any call except construc
 | `individuals()` adopt, releaseUnowned, resetName, revive(id) | trusted |
 | `summons()` captureRecent, call, dismiss, order | same |
 | `summons().give` | trusted: admin command |
-| `tribes().raid` | same, standing in the camp included |
-| `tribes()` befriend, buyWood | **trusted: do not ask where the player stands** (the Home cards do); price and right apply |
+| `tribes()` raid, buyWood | same, standing in the camp included |
+| `tribes().befriend` | **trusted: does not ask where the player stands** (the Home card does); price and right apply |
 | `tribes().part` | same right; no place asked |
 | `tribes()` found, stop, start, remove, rank, untie | trusted: admin command |
 | `abilities()` setSlot, useSlot, nextMode, read | same: cost, cooldown, groups switched off |

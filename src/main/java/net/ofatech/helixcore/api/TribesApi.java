@@ -156,10 +156,11 @@ public interface TribesApi {
 
     /**
      * A member of the group that befriended a camp, with the right over creatures, buys 10 of its wood for 10 berries,
-     * wherever they are. Wood their bag has no room for goes back with its berries. It can wait for the player's world,
+     * standing in the camp. Wood their bag has no room for goes back with its berries. It can wait for the player's world,
      * so do not call it holding the thread of another world.
      *
-     * @return false, with nothing taken, if the tie, the camp, its wood, the berries or the save do not allow it
+     * @return false, with nothing taken, if the player is not in the camp, or the tie, the camp, its wood, the
+     *     berries or the save do not allow it
      */
     boolean buyWood(PlayerId player, UUID camp);
 

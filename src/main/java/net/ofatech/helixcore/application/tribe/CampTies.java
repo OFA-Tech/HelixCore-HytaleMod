@@ -184,10 +184,15 @@ public final class CampTies {
                 .orElseGet(CampTies::noCamp);
     }
 
-    /** As {@link #buy}, for a camp named by its id, wherever the player is. */
+    /** As {@link #buy}, for mods: whether wood was sold. */
     public boolean buyWood(PlayerId player, UUID camp) {
+        Raids now = raids;
         boolean[] sold = {false};
-        find(camp).ifPresent(found -> sell(player, found, sold));
+        if (now != null) {
+            here(now.where().apply(player))
+                    .filter(found -> found.id().equals(camp))
+                    .ifPresent(found -> sell(player, found, sold));
+        }
         return sold[0];
     }
 

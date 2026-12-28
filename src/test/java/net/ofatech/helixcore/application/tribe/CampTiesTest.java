@@ -682,6 +682,8 @@ class CampTiesTest {
     @Test
     void twoBuyersAtTheSameMomentShareOneLot() throws Exception {
         Camp camp = stocked(Map.of(OAK, 110));
+        ties.raids(raids());
+        stands.put(ANA, at(0).orElseThrow());
         bothPay = new CyclicBarrier(2);
         try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
             var one = pool.submit(() -> ties.buyWood(ANA, camp.id()));
@@ -863,10 +865,26 @@ class CampTiesTest {
     void anotherModBuysAndRaidsThroughTheApi() {
         Camp camp = raidable();
         Tribes api = facade(new CampKinds());
+        stands.put(ANA, at(0).orElseThrow());
 
         assertThat(api.buyWood(ANA, camp.id())).isTrue();
         assertThat(api.raid(DEE, camp.id())).isTrue();
         assertThat(held(camp, OAK)).isEqualTo(105);
+    }
+
+    @Test
+    void aModBuysWoodOnlyForAPlayerStandingInTheCamp() {
+        Camp camp = stocked(Map.of(OAK, 125));
+        ties.raids(raids());
+
+        assertThat(ties.buyWood(ANA, camp.id())).isFalse();
+        stands.put(ANA, at(900).orElseThrow());
+        assertThat(ties.buyWood(ANA, camp.id())).isFalse();
+
+        assertThat(berries.get(ANA)).isEqualTo(30);
+        assertThat(held(camp, OAK)).isEqualTo(125);
+        stands.put(ANA, at(0).orElseThrow());
+        assertThat(ties.buyWood(ANA, camp.id())).isTrue();
     }
 
     @Test
