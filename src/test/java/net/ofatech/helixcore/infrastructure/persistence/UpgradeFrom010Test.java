@@ -149,7 +149,9 @@ class UpgradeFrom010Test {
 
         Path cells = old("tribe-cells.json");
         var cellStore = new JsonCellStore(save(cells, JsonCellStore.FORMAT), errors);
-        var decided = cellStore.load().orElseThrow();
+        var found = cellStore.load();
+        assertThat(found).isPresent();
+        var decided = found.get();
         Files.delete(cells);
         assertThat(cellStore.save(decided)).isTrue();
         kept("tribe-cells.json", cells);
