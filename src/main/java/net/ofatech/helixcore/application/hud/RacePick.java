@@ -177,7 +177,7 @@ public final class RacePick {
             Text heading = blood.isEmpty()
                     ? Text.key("helixcore.race.gives", "{race} gives:")
                     : Text.key("helixcore.race.gives_alone", "{race} on its own gives:");
-            lines.add(0, Refusals.said(player, heading.with("race", race.name())));
+            lines.add(0, Refusals.said(player, heading.with("race", shown(race))));
         }
         return lines;
     }
@@ -218,7 +218,7 @@ public final class RacePick {
                                             .with("names", bloodlines())),
                     races.stream()
                             .filter(option -> !blood.contains(option))
-                            .map(option -> new Option(option.id(), option.name()))
+                            .map(option -> new Option(option.id(), shown(option)))
                             .toList(),
                     List.of());
         }
@@ -270,7 +270,7 @@ public final class RacePick {
                 Refusals.said(
                         player,
                         Text.key("helixcore.race.gene", "{race}: choose your {gene}.")
-                                .with("race", race.name(), "gene", gene.substring(gene.indexOf(':') + 1))),
+                                .with("race", shown(race), "gene", gene.substring(gene.indexOf(':') + 1))),
                 ((Race.Chosen) race.loci().get(gene))
                         .options().stream()
                                 .map(allele -> new Option(allele, allele, colours.apply(gene, allele)))
@@ -317,6 +317,10 @@ public final class RacePick {
         return Optional.empty();
     }
 
+    private String shown(Race one) {
+        return Refusals.said(player, one.nameText());
+    }
+
     private String bloodlines() {
         List<String> names = List.of(names("\n").split("\n"));
         return names.stream()
@@ -328,9 +332,9 @@ public final class RacePick {
 
     // The bloodlines settled on and the one being looked at, if one is, joined.
     private String names(String between) {
-        List<String> names = new ArrayList<>(blood.stream().map(Race::name).toList());
+        List<String> names = new ArrayList<>(blood.stream().map(this::shown).toList());
         if (race != null) {
-            names.add(race.name());
+            names.add(shown(race));
         }
         return String.join(between, names);
     }

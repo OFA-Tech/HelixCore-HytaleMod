@@ -5,6 +5,7 @@ import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -152,6 +153,7 @@ import net.ofatech.helixcore.domain.model.action.Action;
 import net.ofatech.helixcore.domain.model.action.Blueprint;
 import net.ofatech.helixcore.domain.model.contract.ItemMove;
 import net.ofatech.helixcore.domain.model.creature.EncounterReward;
+import net.ofatech.helixcore.domain.model.genetics.Race;
 import net.ofatech.helixcore.domain.model.group.Faction;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.hud.Theme;
@@ -192,6 +194,7 @@ import net.ofatech.helixcore.infrastructure.persistence.JsonHomeStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonIndividualStore;
 import net.ofatech.helixcore.infrastructure.persistence.JsonPacks;
 import net.ofatech.helixcore.infrastructure.persistence.JsonRivalStore;
+import net.ofatech.helixcore.infrastructure.persistence.JsonShippedRaces;
 import net.ofatech.helixcore.infrastructure.persistence.JsonStateStore;
 import net.ofatech.helixcore.infrastructure.persistence.NpcMemory;
 import net.ofatech.helixcore.infrastructure.persistence.PlayerValues;
@@ -2093,15 +2096,23 @@ public final class Main extends JavaPlugin {
         powers.onChange(
                 player -> genetics.speciesSignal(player).ifPresent(signal -> progress.signal(player, signal, 1)));
         // A character with no DNA is asked for a race when they enter a world, and can ask again with a command.
+        genetics.register("helixcore", Entries.BUILT_IN, Race.HUMAN);
+        Instant racesShipped = JsonShippedRaces.since(
+                saved(saves, "shipped-races.json", JsonShippedRaces.FORMAT), Instant.now(), errors);
         controlCore.events().subscribe(PlayerEnteredWorld.class, entered -> {
             PlayerId player = entered.player().id();
-            if (HubTabs.asksForRace(genetics, genetics.races(), player)) {
+            boolean newPlayer = controlCore
+                    .sessions()
+                    .find(player)
+                    .map(session -> !session.firstJoin().isBefore(racesShipped))
+                    .orElse(false);
+            if (HubTabs.asksForRace(genetics, genetics.races(), player, newPlayer)) {
                 picker.open(player, genetics.races());
             }
         });
         register(new HxCommand(
                 "hx-race-pick", "Picks the race of a new character", null, java.util.List.of(), (player, args) -> {
-                    if (!genetics.of(player).genome().pairs().isEmpty()) {
+                    if (!genetics.of(player).unpicked()) {
                         return Refusals.said(
                                 player, Text.key("helixcore.command.has_dna", "Your character already has its DNA."));
                     }
@@ -3756,7 +3767,7 @@ public final class Main extends JavaPlugin {
             } else if (page.startsWith("tree|")) {
                 treeLater.get().open(player, page.substring(5));
             } else if (page.equals("races")) {
-                if (genetics.of(player).genome().pairs().isEmpty()) {
+                if (genetics.of(player).unpicked()) {
                     picker.open(player, genetics.races());
                 }
             } else {

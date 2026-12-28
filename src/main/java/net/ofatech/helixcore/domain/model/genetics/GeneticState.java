@@ -45,6 +45,13 @@ public record GeneticState(
         this(genome, expression, revealed, sire, race, Map.of());
     }
 
+    /**
+     * @return true while no race was picked and no DNA given; a picked Human has a race and no DNA
+     */
+    public boolean unpicked() {
+        return genome.pairs().isEmpty() && race.isEmpty();
+    }
+
     /** A gene changed this way is wanted as it is now, so the cure forgets what it was before radiation. */
     public GeneticState withGenome(Genome next) {
         Map<String, Genome.Pair> kept = new HashMap<>(originals);

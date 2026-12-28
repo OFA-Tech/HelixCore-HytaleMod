@@ -137,6 +137,8 @@ A player has a registered energy only while a source gives `EnergyAccess`. A new
   changes it while a condition holds (`atNight()`, `inSunlight()`, `healthBelow(0.3)`, `inZone(ids...)`).
 - A `Species` is a set of tags. A character is the species matching the most of their tags, so hybrids need no
   special case. Nothing stores a species.
+- HelixCore registers one race itself, `helixcore:human` (`Race.HUMAN`), with no genes. A player of it has a race and an
+  empty genome, so ask `of(player).unpicked()`, not the genome, to know whether a race was picked.
 - A `Race` is a preset for the starting DNA: each gene `Fixed`, `Rolled` from weights, or `Chosen` by the player: the race picker asks
   for each one after the race.
 - DNA changes through `mutate`, `transmit` (which records the giver as sire) and `heir` + `adopt`.

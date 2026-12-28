@@ -18,7 +18,7 @@ class RacePickWiringTest {
 
         assertThat(main)
                 .containsPattern(
-                        "\"hx-race-pick\",[^{]*\\{ if \\(!genetics\\.of\\(player\\)\\.genome\\(\\)\\.pairs\\(\\)"
-                                + "\\.isEmpty\\(\\)\\) \\{ return [^}]*helixcore\\.command\\.has_dna[^}]*\\} picker\\.open\\(");
+                        "\"hx-race-pick\",[^{]*\\{ if \\(!genetics\\.of\\(player\\)\\.unpicked\\(\\)\\) \\{ return [^}]*"
+                                + "helixcore\\.command\\.has_dna[^}]*\\} picker\\.open\\(");
     }
 }

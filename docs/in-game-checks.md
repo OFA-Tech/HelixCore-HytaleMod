@@ -22,6 +22,7 @@ Switch on "Camp warriors fight in group wars" (off by default). One group befrie
 | Assumed | How to check | If it is wrong |
 |---|---|---|
 | Choosing a look in ControlCore rebuilds the slot HUD and a showing notice at once, for that player only, also from another world | Two players with different looks, one in another world. One changes look | The HUD mixes or keeps the old look: see `HytaleSlotHud.restyle` |
+| Human and who is asked for a race | With no race pack: join once as a brand-new player, then as one who played before this version | The new player is asked and can pick Human, is named in their language and is not asked again after rejoining; the old player is not asked | `shipped-races.json` or ControlCore's first-join time |
 | `/hx-theme` rebuilds the HUD of everyone who chose no look, and an open page keeps its look until reopened | Run it with a HUD showing and the race picker open | The default-change listener or the page's kept look is wrong |
 
 ## Mod Hub (HX-839 step 2)

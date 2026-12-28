@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- HelixCore ships its own race, Human, which carries no genes. A new player is asked to pick a race; someone who was
+  already on the server is asked only when a pack or mod has a race, as before. A server that gets HelixCore and
+  ControlCore together counts everyone as new. A picked Human can start over like any other race.
 - A Camp trade card on the Home page sells the befriended camp's wood: 10 trunks for 10 berries, and the camp keeps
   100 trunks. Mods can do the same with `api.tribes().buyWood`.
 - Camps learn two things. At 50 knowledge a new member costs 8 berries instead of 10, and at 150 a camp has one more

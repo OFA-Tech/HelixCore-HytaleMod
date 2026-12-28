@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import net.ofatech.controlcore.domain.guard.DomainException;
 import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.controlcore.domain.model.text.Text;
 
 /**
  * A preset a player picks to start a character: it only decides the DNA they begin with. What they are afterwards
@@ -16,6 +17,19 @@ import net.ofatech.controlcore.domain.guard.Guard;
  * @param description a sentence or two for the player who is about to pick it; may be empty
  */
 public record Race(String id, String name, Map<String, Locus> loci, String description) {
+
+    private static final Text HUMAN_NAME = Text.key("helixcore.race.human", "Human");
+
+    /** The race that exists by itself: no genes, so a player of it carries no DNA. */
+    public static final Race HUMAN = new Race("helixcore:human", HUMAN_NAME.fallbackText(), Map.of());
+
+    /** The races HelixCore ships, as opposed to those of packs and mods. */
+    public static final List<Race> SHIPPED = List.of(HUMAN);
+
+    /** The name to show: translated for HelixCore's own race, as written for one of a pack or mod. */
+    public Text nameText() {
+        return id.equals(HUMAN.id) && name.equals(HUMAN.name) ? HUMAN_NAME : Text.of(name);
+    }
 
     /** A race with no description. */
     public Race(String id, String name, Map<String, Locus> loci) {

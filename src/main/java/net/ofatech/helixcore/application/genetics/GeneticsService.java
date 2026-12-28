@@ -172,7 +172,7 @@ public final class GeneticsService implements GeneticsApi {
     public String pick(PlayerId player, String raceId, Map<String, String> choices) {
         try (var _ = Later.hold()) {
             synchronized (this) {
-                if (!of(player).genome().pairs().isEmpty()) {
+                if (!of(player).unpicked()) {
                     return Refusals.said(
                             player, Text.key("helixcore.answer.has_dna", "Your character already has its DNA."));
                 }
@@ -181,7 +181,11 @@ public final class GeneticsService implements GeneticsApi {
                         ? Refusals.said(
                                 player,
                                 Text.key("helixcore.answer.of_race", "You are now of the race {name}.")
-                                        .with("name", races.get(raceId).name()))
+                                        .with(
+                                                "name",
+                                                Refusals.said(
+                                                        player,
+                                                        races.get(raceId).nameText())))
                         : Refusals.said(player, assigned.error());
             }
         }
@@ -519,7 +523,7 @@ public final class GeneticsService implements GeneticsApi {
     }
 
     private synchronized boolean hasDna(PlayerId player) {
-        return !of(player).genome().pairs().isEmpty();
+        return !of(player).unpicked();
     }
 
     private static Error noDna() {
@@ -599,8 +603,9 @@ public final class GeneticsService implements GeneticsApi {
         if (!done.isSuccess()) {
             return Refusals.said(player, done.error());
         }
-        String names =
-                raceIds.stream().map(id -> races.get(id).name()).collect(java.util.stream.Collectors.joining(", "));
+        String names = raceIds.stream()
+                .map(id -> Refusals.said(player, races.get(id).nameText()))
+                .collect(java.util.stream.Collectors.joining(", "));
         return Refusals.said(
                 player,
                 raceIds.size() == 1
@@ -621,7 +626,7 @@ public final class GeneticsService implements GeneticsApi {
                 if (raceIds.size() == 1) {
                     return pick(player, raceIds.get(0), choices);
                 }
-                if (!of(player).genome().pairs().isEmpty()) {
+                if (!of(player).unpicked()) {
                     return Refusals.said(
                             player, Text.key("helixcore.answer.has_dna", "Your character already has its DNA."));
                 }
@@ -633,7 +638,9 @@ public final class GeneticsService implements GeneticsApi {
                                         .with(
                                                 "names",
                                                 raceIds.stream()
-                                                        .map(id -> races.get(id).name())
+                                                        .map(id -> Refusals.said(
+                                                                player,
+                                                                races.get(id).nameText()))
                                                         .collect(java.util.stream.Collectors.joining(", "))))
                         : Refusals.said(player, assigned.error());
             }

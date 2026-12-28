@@ -7,6 +7,8 @@ import java.time.Clock;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.GeneticsApi;
@@ -200,9 +202,36 @@ class ScreensTest {
                         "of",
                         GeneticState.EMPTY.withGenome(new Genome(Map.of("demo:gene", new Genome.Pair("a", "b"))))));
 
-        assertThat(HubTabs.asksForRace(unpicked, races, ANA)).isTrue();
-        assertThat(HubTabs.asksForRace(unpicked, List.of(), ANA)).isFalse();
-        assertThat(HubTabs.asksForRace(picked, races, ANA)).isFalse();
+        assertThat(HubTabs.asksForRace(unpicked, races, ANA, true)).isTrue();
+        assertThat(HubTabs.asksForRace(unpicked, List.of(), ANA, true)).isFalse();
+        assertThat(HubTabs.asksForRace(picked, races, ANA, true)).isFalse();
+    }
+
+    @Test
+    void aPlayerFromBeforeTheShippedRacesIsAskedOnlyForAPackOrModRace() {
+        Race pack = new Race("demo:vampire", "Vampire", Map.of(), "");
+        GeneticsApi unpicked = stub(GeneticsApi.class, Map.of("of", GeneticState.EMPTY));
+
+        assertThat(HubTabs.asksForRace(unpicked, List.of(Race.HUMAN), ANA, false))
+                .isFalse();
+        assertThat(HubTabs.asksForRace(unpicked, List.of(Race.HUMAN), ANA, true))
+                .isTrue();
+        assertThat(HubTabs.asksForRace(unpicked, List.of(Race.HUMAN, pack), ANA, false))
+                .isTrue();
+    }
+
+    @Test
+    void aPickedHumanIsNotAskedAgain() {
+        GeneticsApi human = stub(
+                GeneticsApi.class,
+                Map.of(
+                        "of",
+                        new GeneticState(
+                                Genome.EMPTY, Map.of(), Set.of(), Optional.empty(), Optional.of("helixcore:human"))));
+
+        assertThat(HubTabs.asksForRace(human, List.of(Race.HUMAN), ANA, true)).isFalse();
+        assertThat(HubTabs.races(human, () -> List.of(Race.HUMAN)).page(ANA).cards())
+                .noneMatch(card -> card.toString().contains("Open picker"));
     }
 
     private static <T> T stub(Class<T> type, Map<String, Object> answers) {

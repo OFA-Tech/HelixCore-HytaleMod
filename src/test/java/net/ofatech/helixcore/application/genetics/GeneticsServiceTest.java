@@ -13,14 +13,18 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.helixcore.application.Entries;
+import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.ability.AbilityService;
+import net.ofatech.helixcore.application.hud.RacePick;
 import net.ofatech.helixcore.application.power.PowerService;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
 import net.ofatech.helixcore.domain.model.genetics.Gene;
 import net.ofatech.helixcore.domain.model.genetics.Gene.Allele;
 import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
 import net.ofatech.helixcore.domain.model.genetics.GeneTrigger;
+import net.ofatech.helixcore.domain.model.genetics.GeneticState;
 import net.ofatech.helixcore.domain.model.genetics.Genome;
 import net.ofatech.helixcore.domain.model.genetics.Genome.Pair;
 import net.ofatech.helixcore.domain.model.genetics.Race;
@@ -547,6 +551,48 @@ class GeneticsServiceTest {
         assertThat(List.of(pair.first(), pair.second())).containsExactlyInAnyOrder("vampire", "none");
         assertThat(genetics.species(BO)).map(Species::name).contains("Vampire");
         assertThat(genetics.of(BO).sire()).contains(ANA.value());
+    }
+
+    @Test
+    void aPickedHumanHasNoDnaAndIsStillAPickedCharacter() {
+        genetics.register("helixcore", Entries.BUILT_IN, Race.HUMAN);
+
+        assertThat(genetics.pick(ANA, Race.HUMAN.id())).isEqualTo("You are now of the race Human.");
+
+        GeneticState kept = new JsonGeneticsStore(playerData).load(ANA);
+        assertThat(kept.race()).contains("helixcore:human");
+        assertThat(kept.genome().pairs()).isEmpty();
+        assertThat(genetics.pick(ANA, "demo:vampire")).isEqualTo("Your character already has its DNA.");
+        assertThat(genetics.pick(ANA, List.of("demo:vampire", "demo:human"), Map.of()))
+                .isEqualTo("Your character already has its DNA.");
+    }
+
+    @Test
+    void humanIsNamedInThePlayersLanguage() {
+        genetics.register("helixcore", Entries.BUILT_IN, Race.HUMAN);
+        Refusals.words((player, text) ->
+                text.key().filter("helixcore.race.human"::equals).isPresent() ? "Humano" : text.fallbackText());
+        try {
+            RacePick picking = new RacePick(ANA, genetics.races());
+
+            assertThat(picking.view().options())
+                    .extracting(RacePick.Option::label)
+                    .contains("Humano");
+            assertThat(genetics.pick(ANA, Race.HUMAN.id())).isEqualTo("You are now of the race Humano.");
+        } finally {
+            Refusals.words((player, text) -> text.fallbackText());
+        }
+    }
+
+    @Test
+    void aPickedHumanCanResetToAnotherRace() {
+        genetics.register("helixcore", Entries.BUILT_IN, Race.HUMAN);
+        genetics.pick(ANA, Race.HUMAN.id());
+
+        var reset = genetics.reset(ANA, List.of("demo:vampire"), Map.of(), () -> true);
+
+        assertThat(reset.isSuccess()).isTrue();
+        assertThat(genetics.of(ANA).race()).contains("demo:vampire");
     }
 
     @Test

@@ -595,8 +595,10 @@ public final class HubTabs {
     }
 
     /** Whether a character entering a world is asked for a race: no DNA yet, and there is one to pick. */
-    public static boolean asksForRace(GeneticsApi genetics, List<Race> races, PlayerId player) {
-        return genetics.of(player).genome().pairs().isEmpty() && !races.isEmpty();
+    public static boolean asksForRace(GeneticsApi genetics, List<Race> races, PlayerId player, boolean newPlayer) {
+        // Someone from before the shipped races is asked only when a pack or mod has one, as before them.
+        return genetics.of(player).unpicked()
+                && races.stream().anyMatch(race -> newPlayer || !Race.SHIPPED.contains(race));
     }
 
     /** Every race, and the way back to the picker for a character with no DNA. */
@@ -605,20 +607,26 @@ public final class HubTabs {
                 "races",
                 Text.key("helixcore.hub.tab_races", "Races"),
                 player -> {
-                    boolean unpicked = genetics.of(player).genome().pairs().isEmpty();
+                    boolean unpicked = genetics.of(player).unpicked();
                     List<Card> cards = new ArrayList<>();
                     for (Race race : races.get()) {
                         cards.add(
                                 unpicked
                                         ? Card.press(
                                                 Suit.GOLD,
-                                                race.name(),
+                                                say(player, race.nameText()),
                                                 "",
                                                 race.description(),
                                                 Mark.LIVE,
                                                 say(player, Text.key("helixcore.hub.open_picker", "Open picker")),
                                                 HubSession.OPEN_RACES)
-                                        : Card.show(Suit.GOLD, race.name(), "", race.description(), Mark.PLAIN, ""));
+                                        : Card.show(
+                                                Suit.GOLD,
+                                                say(player, race.nameText()),
+                                                "",
+                                                race.description(),
+                                                Mark.PLAIN,
+                                                ""));
                     }
                     return new Page(
                             say(player, Text.key("helixcore.hub.tab_races", "Races")),
