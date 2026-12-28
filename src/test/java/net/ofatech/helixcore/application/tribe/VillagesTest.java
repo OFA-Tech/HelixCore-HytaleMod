@@ -68,10 +68,10 @@ class VillagesTest {
     }
 
     @Test
-    void theMiddleMarkerMayLoadLast() {
+    void theLastMarkerToLoadMayBeAtTheEdge() {
         marker("Trork_Warrior", 0, 0);
-        marker("Trork_Hunter", 80, 0);
-        marker("Trork_Guard", 40, 0);
+        marker("Trork_Hunter", 40, 0);
+        marker("Trork_Guard", 80, 0);
 
         assertThat(saved).hasSize(1);
     }
