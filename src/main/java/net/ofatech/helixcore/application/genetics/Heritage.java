@@ -45,6 +45,7 @@ public final class Heritage {
                 RACE_NEED,
                 (player, values) -> genetics.of(player).race().equals(Optional.of(values.text("race"))));
         progress.register("helixcore", Entries.BUILT_IN, HERITAGE);
+        progress.onRespec(genetics::keepUnlocked);
         genetics.opening(
                 "helixcore",
                 Entries.BUILT_IN,

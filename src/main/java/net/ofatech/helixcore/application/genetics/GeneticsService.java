@@ -936,8 +936,7 @@ public final class GeneticsService implements GeneticsApi, AppearanceApi {
         boolean human = to == BodyForm.HUMAN;
         // Another mod's rule is asked outside the lock: it may read what is saved about the player.
         Optional<String> race = of(player).race();
-        boolean allowed =
-                !human || race.map(openings::get).map(rule -> rule.test(player)).orElse(false);
+        boolean allowed = !human || opened(race, player);
         try (var _ = Later.hold()) {
             synchronized (this) {
                 GeneticState state = of(player);
@@ -974,6 +973,34 @@ public final class GeneticsService implements GeneticsApi, AppearanceApi {
                 return Result.success(to);
             }
         }
+    }
+
+    private boolean opened(Optional<String> race, PlayerId player) {
+        return race.map(openings::get).map(rule -> rule.test(player)).orElse(false);
+    }
+
+    /**
+     * Ask before taking something back from a player. What comes back returns them to the true form, with no
+     * wait, if that took the human-like form away. A rule that was not met before changes nothing.
+     */
+    public Runnable keepUnlocked(PlayerId player) {
+        GeneticState before = of(player);
+        if (!before.human() || !opened(before.race(), player)) {
+            return () -> {};
+        }
+        return () -> {
+            if (opened(before.race(), player)) {
+                return;
+            }
+            try (var _ = Later.hold()) {
+                synchronized (this) {
+                    GeneticState state = of(player);
+                    if (state.human()) {
+                        change(player, state.withHuman(false));
+                    }
+                }
+            }
+        };
     }
 
     @Override

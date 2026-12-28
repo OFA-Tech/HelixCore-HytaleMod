@@ -29,6 +29,24 @@ class HeritageTest {
 
     private final PlayerValues playerData = new TestSaves().players();
 
+    private java.time.Instant now = java.time.Instant.parse("2026-12-27T12:00:00Z");
+    private final Clock clock = new Clock() {
+        @Override
+        public java.time.ZoneId getZone() {
+            return java.time.ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public java.time.Instant instant() {
+            return now;
+        }
+    };
+
     private GeneticsService genetics;
     private ProgressService progress;
 
@@ -68,7 +86,7 @@ class HeritageTest {
             }
         };
         genetics = new GeneticsService(
-                TestTables.fresh(), new JsonGeneticsStore(playerData), powers, facts, new Random(1), Clock.systemUTC());
+                TestTables.fresh(), new JsonGeneticsStore(playerData), powers, facts, new Random(1), clock);
         genetics.register(Race.TRORK_GENE);
         Race.SHIPPED.forEach(genetics::register);
         progress = new ProgressService(
@@ -162,6 +180,33 @@ class HeritageTest {
         assertThat(Heritage.swap(genetics, ANA)).isEqualTo("You take your human-like form.");
         assertThat(genetics.form(ANA)).isEqualTo(BodyForm.HUMAN);
         assertThat(Heritage.swap(genetics, ANA)).startsWith("You can switch forms again in ");
+    }
+
+    @Test
+    void takingTheNodeBackReturnsTheTrueFormWithoutStartingAWait() {
+        genetics.pick(ANA, Race.TRORK.id());
+        progress.addSkillPoints(ANA, 1);
+        buy();
+        Heritage.swap(genetics, ANA);
+        now = now.plusSeconds(31);
+
+        progress.respec(ANA, Heritage.TREE);
+
+        assertThat(genetics.form(ANA)).isEqualTo(BodyForm.TRUE);
+        buy();
+        assertThat(Heritage.swap(genetics, ANA)).isEqualTo("You take your human-like form.");
+    }
+
+    @Test
+    void aRuleThatIsNotThereKeepsTheSavedForm() {
+        genetics.pick(ANA, Race.TRORK.id());
+        var rule = genetics.opening("demo", 0, Race.TRORK.id(), player -> true);
+        Heritage.swap(genetics, ANA);
+        rule.close();
+
+        progress.respec(ANA, Heritage.TREE);
+
+        assertThat(genetics.form(ANA)).isEqualTo(BodyForm.HUMAN);
     }
 
     @Test

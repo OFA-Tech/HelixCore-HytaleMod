@@ -98,6 +98,13 @@ public final class ProgressService implements ProgressApi {
         this.log = log;
     }
 
+    private volatile java.util.function.Function<PlayerId, Runnable> respecs = player -> () -> {};
+
+    /** @param watcher asked before a player's nodes are given back; what it returns runs after */
+    public void onRespec(java.util.function.Function<PlayerId, Runnable> watcher) {
+        respecs = watcher;
+    }
+
     public ProgressService(
             Tables tables,
             StateStore<SkillTree.State> skillStore,
@@ -490,8 +497,10 @@ public final class ProgressService implements ProgressApi {
 
     @Override
     public int respec(PlayerId player, String treeId) {
+        Runnable after = respecs.apply(player);
         int back = reset(player, treeId);
         settle(player);
+        after.run();
         return back;
     }
 

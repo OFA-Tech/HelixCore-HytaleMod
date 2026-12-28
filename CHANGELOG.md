@@ -3,7 +3,8 @@
 ## Unreleased
 
 - A Trork can unlock a human-like form for one skill point in the new Heritage skill tree, and switch with
-  `/hx-human`. Switching waits 30 seconds between uses.
+  `/hx-human`. Switching waits 30 seconds between uses. If a respec takes the unlock back, you return to your
+  true form.
 - For mods: `api.appearance()` switches a player between their race's body and a human-like form.
 - A Trork race: you wear the game's Trork body and have 13 less health.
 - HelixCore ships its own race, Human, which carries no genes. A new player is asked to pick a race; someone who was

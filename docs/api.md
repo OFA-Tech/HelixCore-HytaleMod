@@ -158,7 +158,9 @@ A player has a registered energy only while a source gives `EnergyAccess`. A new
   takes the race's body away and makes its bonuses 10% lower; its penalties stay.
 - HelixCore lets a Trork take the human-like form once they bought their node in its Heritage skill tree. A mod
   replaces that with `opening(modId, priority, raceId, rule)`, and nobody may take the form of a race with no rule.
-  HelixCore registers no rule yet, and no player screen or command switches forms.
+  Players switch with `/hx-human`.
+- A respec that takes the unlock away returns the player to the true form at once, with no wait. A rule that is
+  only missing, for example because its mod is not loaded, leaves the saved form as it is.
 - There is a 30-second wait between switches. The form is saved, and a change of race starts in the true form again.
   A child of mixed races has no human-like form.
 
