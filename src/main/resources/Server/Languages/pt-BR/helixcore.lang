@@ -1604,3 +1604,7 @@ ride.unreadable = Não é possível ler o quanto ela conhece você, então você
 summon.settings.ride = Montar exige familiaridade
 summon.settings.ride.about = Uma criatura adotada só deixa montar quem ela conhece pela metade ou mais e a quem não é hostil. O cavalo, o camelo e o carneiro domados do Hytale não se lembram de ninguém sem regras de um pacote, então são montados como antes.
 ride.stranger = Esta criatura pertence a outra pessoa, então você não pode montá-la.
+heritage.name = Herança
+heritage.about = Permite alternar para uma forma humanoide e voltar.
+command.form_human = Você assume sua forma humanoide.
+command.form_true = Você assume sua forma verdadeira.

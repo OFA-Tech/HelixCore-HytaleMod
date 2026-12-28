@@ -9,6 +9,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.application.Refusals;
+import net.ofatech.helixcore.application.genetics.Heritage;
 import net.ofatech.helixcore.application.progress.ProgressService;
 import net.ofatech.helixcore.domain.model.progress.Requirement;
 import net.ofatech.helixcore.domain.model.progress.SkillTree;
@@ -188,7 +189,7 @@ public final class TreeSession {
         List<Node> nodes = new ArrayList<>();
         List<Line> lines = new ArrayList<>();
         for (SkillTree.Node node : tree.nodes()) {
-            if (!tree.shown(state, node)) {
+            if (!tree.shown(state, node) || !Heritage.listed(tree, state, node, who)) {
                 // A hidden node, its lines and its ranks do not exist for the player until it is revealed.
                 continue;
             }
@@ -232,7 +233,7 @@ public final class TreeSession {
             }
         }
         return new View(
-                tree.name(),
+                Heritage.words(player, tree.name()),
                 state.points(),
                 bought + " / " + all,
                 lines,
@@ -257,7 +258,8 @@ public final class TreeSession {
     }
 
     private Detail detail(SkillTree.State state, Requirement.Facts who) {
-        Optional<SkillTree.Node> found = tree.node(chosen).filter(node -> tree.shown(state, node));
+        Optional<SkillTree.Node> found =
+                tree.node(chosen).filter(node -> tree.shown(state, node) && Heritage.listed(tree, state, node, who));
         if (found.isEmpty()) {
             return new Detail(
                     "",
@@ -339,7 +341,7 @@ public final class TreeSession {
         boolean open = tree.buy(node.id(), state, who).isSuccess();
         return new Detail(
                 node.name(),
-                node.description(),
+                Heritage.words(player, node.description()),
                 lines.subList(0, Math.min(FACTS, lines.size())),
                 !open
                         ? ""

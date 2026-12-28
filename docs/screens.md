@@ -145,6 +145,7 @@ their right. A command that asks you to use it again is confirmed by pressing Ru
 | `/hx-quest-start <quest>` | Quests | Start |  | had |
 | `/hx-quests` | Quests | the tab itself |  | had |
 | `/hx-race <race>` | Actions > Race | Choose "Race", fill in, Run | admin right | built |
+| `/hx-human` | Character | Form button, waits for its drawing |  | to build |
 | `/hx-race-pick` | Races | Open picker |  | had |
 | `/hx-races` | Races | the tab itself |  | had |
 | `/hx-read` | Actions > Read | Choose "Read", Run |  | built |

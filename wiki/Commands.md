@@ -32,6 +32,7 @@ lists and text fields. Commands stay for the console.
 | Command | Does |
 |---|---|
 | `/hx-races` | Lists the races |
+| `/hx-human` | Switches between your race's form and a human-like one, once it is unlocked in the Heritage skill tree |
 | `/hx-race-pick` | Opens the race page, for a character that has no race yet |
 | `/hx-genome` | Shows the genes you know you carry |
 

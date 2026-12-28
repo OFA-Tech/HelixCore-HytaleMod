@@ -156,7 +156,8 @@ A player has a registered energy only while a source gives `EnergyAccess`. A new
 
 - A player whose race gives them another body is in the `TRUE` form until they switch. `switchForm(player, HUMAN)`
   takes the race's body away and makes its bonuses 10% lower; its penalties stay.
-- Nobody may take the human-like form until a mod says who may with `opening(modId, priority, raceId, rule)`.
+- HelixCore lets a Trork take the human-like form once they bought their node in its Heritage skill tree. A mod
+  replaces that with `opening(modId, priority, raceId, rule)`, and nobody may take the form of a race with no rule.
   HelixCore registers no rule yet, and no player screen or command switches forms.
 - There is a 30-second wait between switches. The form is saved, and a change of race starts in the true form again.
   A child of mixed races has no human-like form.

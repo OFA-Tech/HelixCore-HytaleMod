@@ -28,6 +28,7 @@ import net.ofatech.helixcore.application.contract.ContractCommands;
 import net.ofatech.helixcore.application.contract.ContractService;
 import net.ofatech.helixcore.application.contract.ContractWords;
 import net.ofatech.helixcore.application.contract.GearCommands;
+import net.ofatech.helixcore.application.genetics.Heritage;
 import net.ofatech.helixcore.application.group.FactionCommands;
 import net.ofatech.helixcore.application.group.GroupService;
 import net.ofatech.helixcore.application.hud.HubSession.Card;
@@ -370,16 +371,23 @@ public final class HubTabs {
                 player -> {
                     SkillTree.State state = progress.skills(player);
                     List<Card> cards = new ArrayList<>();
+                    var who = progress.facts(player);
                     for (SkillTree tree : progress.trees()) {
                         int bought = 0;
                         int all = 0;
                         for (SkillTree.Node node : tree.nodes()) {
+                            if (!Heritage.listed(tree, state, node, who)) {
+                                continue;
+                            }
                             bought += tree.rank(state, node.id());
                             all += node.ranks();
                         }
+                        if (all == 0) {
+                            continue;
+                        }
                         cards.add(Card.press(
                                 Suit.BLUE,
-                                tree.name(),
+                                Heritage.words(player, tree.name()),
                                 bought + "/" + all,
                                 tree.ability().isEmpty()
                                         ? ""

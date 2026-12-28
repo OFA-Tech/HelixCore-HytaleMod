@@ -2111,6 +2111,13 @@ public final class Main extends JavaPlugin {
                 picker.open(player, genetics.races());
             }
         });
+        net.ofatech.helixcore.application.genetics.Heritage.register(progress, kinds, genetics);
+        register(new HxCommand(
+                "hx-human",
+                "Switches between your race's form and a human-like one",
+                null,
+                java.util.List.of(),
+                (player, args) -> net.ofatech.helixcore.application.genetics.Heritage.swap(genetics, player)));
         register(new HxCommand(
                 "hx-race-pick", "Picks the race of a new character", null, java.util.List.of(), (player, args) -> {
                     if (!genetics.of(player).unpicked()) {
