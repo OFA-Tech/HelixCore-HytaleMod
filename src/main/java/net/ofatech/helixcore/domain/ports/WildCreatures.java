@@ -36,6 +36,11 @@ public interface WildCreatures {
     /** The creatures around the player, nearest first. */
     List<UUID> near(PlayerId player, double range);
 
+    /** As {@link #near}; empty when the player's world did not answer. */
+    default Optional<List<UUID>> around(PlayerId player, double range) {
+        return Optional.of(near(player, range));
+    }
+
     /** Marks the body as the record's, and takes off it what the record now holds. */
     void claim(UUID body, UUID record);
 

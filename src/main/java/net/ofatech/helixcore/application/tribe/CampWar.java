@@ -64,6 +64,23 @@ public final class CampWar {
         this.attackers = attackers;
     }
 
+    /** Whether the camp is at work: running, with the mod of its kind there. */
+    public boolean works(Camp camp) {
+        return rules.get().runs(camp) && kinds.has(camp.kind());
+    }
+
+    /** Whether a warrior of the camp is close to this player. It waits for the player's world. */
+    public boolean guards(PlayerId player, Camp camp) {
+        return settlers.near(warriors(camp), player, CampTies.GUARD_REACH);
+    }
+
+    private List<UUID> warriors(Camp camp) {
+        return camp.members().stream()
+                .filter(member -> kinds.ranks(camp.kind()).may(member, Right.GUARD))
+                .map(member -> member.id())
+                .toList();
+    }
+
     /** Call on the world's thread, every tick. */
     public void tick(
             String world, Duration elapsed, Predicate<Camp> loaded, BooleanSupplier pvp, Supplier<List<Near>> players) {
@@ -128,10 +145,7 @@ public final class CampWar {
         if (attackers.apply(camp).stream().anyMatch(other -> !other.equals(target))) {
             return;
         }
-        List<UUID> warriors = camp.members().stream()
-                .filter(member -> kinds.ranks(camp.kind()).may(member, Right.GUARD))
-                .map(member -> member.id())
-                .toList();
+        List<UUID> warriors = warriors(camp);
         warriors.forEach(warrior -> settlers.aim(warrior, target));
         aims.put(camp.id(), new Aim(camp.centre().world(), target, warriors));
     }

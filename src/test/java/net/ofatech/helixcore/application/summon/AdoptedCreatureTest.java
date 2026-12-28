@@ -115,6 +115,8 @@ class AdoptedCreatureTest {
         return new NameCommands(summons, (player, text) -> text.format(text.fallbackText()), logged::add, clock);
     }
 
+    private boolean unanswered;
+
     private final WildCreatures world = new WildCreatures() {
         @Override
         public Result<Wild> look(UUID body) {
@@ -132,6 +134,11 @@ class AdoptedCreatureTest {
         public Optional<UUID> lookedAt(PlayerId player) {
             asked("lookedAt");
             return Optional.ofNullable(lookedAt);
+        }
+
+        @Override
+        public Optional<List<UUID>> around(PlayerId player, double range) {
+            return unanswered ? Optional.empty() : Optional.of(near(player, range));
         }
 
         @Override
@@ -465,6 +472,19 @@ class AdoptedCreatureTest {
         summons.remembers(body, lived.memory());
         summons.forgotten(friend, clock.instant().plusSeconds(1));
         assertThat(summons.lived(body)).isEqualTo(new Individual.Lived(35, CreatureMemory.EMPTY, true));
+    }
+
+    @Test
+    void onlyALivingMemberCloseByCountsAndAWorldThatDoesNotAnswerCountsToo() {
+        Individual member = adopted(ANA);
+        List<UUID> members = List.of(member.id());
+
+        assertThat(summons.near(members, ANA, 16)).isTrue();
+        assertThat(summons.near(List.of(UUID.randomUUID()), ANA, 16)).isFalse();
+        loaded.remove(member.body());
+        assertThat(summons.near(members, ANA, 16)).isFalse();
+        unanswered = true;
+        assertThat(summons.near(members, ANA, 16)).isTrue();
     }
 
     private UUID boar() {

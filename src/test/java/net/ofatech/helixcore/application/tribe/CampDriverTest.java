@@ -1564,6 +1564,43 @@ class CampDriverTest {
     }
 
     @Test
+    void theRaidCardShowsOnlyToAnEnemyStandingInTheCampWhileWarriorsFight() {
+        files.put(camp.id(), camp);
+        BlockSpot centre = camp.centre();
+        Home.Spot inside = new Home.Spot(centre.world(), centre.x(), centre.y(), centre.z());
+        AtomicReference<Home.Spot> at = new AtomicReference<>(inside);
+        AtomicBoolean fighting = new AtomicBoolean(true);
+        CampTies ties = ties();
+        HomeCard card = CampHomeCard.raid(commands(), ties, places(at));
+        PlayerId enemy = PlayerId.of(new UUID(88, 88));
+        groups.load(ADMIN);
+        groups.load(enemy);
+        groups.create(ADMIN, "clan", "Red Clan");
+        ties.befriend(ADMIN, camp.id());
+        assertThat(card.visibleTo().test(enemy)).isFalse();
+        ties.raids(new CampTies.Raids(
+                fighting::get,
+                (group, player) -> player.equals(enemy),
+                places(at)::where,
+                (player, raided) -> false,
+                raided -> true,
+                (player, raided) -> {}));
+
+        assertThat(card.visibleTo().test(enemy)).isTrue();
+        assertThat(card.visibleTo().test(ADMIN)).isFalse();
+        var take = button(card, enemy);
+        assertThat(take.label().fallbackText()).isEqualTo("Raid (10 wood)");
+        fighting.set(false);
+        assertThat(card.visibleTo().test(enemy)).isFalse();
+        assertThat(press(card, enemy, take.id())).isEqualTo("Camps cannot be raided on this server.");
+        fighting.set(true);
+        at.set(new Home.Spot(centre.world(), centre.x() + 100, centre.y(), centre.z()));
+        assertThat(card.visibleTo().test(enemy)).isFalse();
+        assertThat(card.card().apply(enemy).button()).isEmpty();
+        assertThat(press(card, enemy, take.id())).isEqualTo("You are not standing in a camp.");
+    }
+
+    @Test
     void theCardBefriendsFromInsideAndShowsTheCampAnywhereOnlyToItsGroupUntilTheyPart() {
         files.put(camp.id(), camp);
         BlockSpot centre = camp.centre();

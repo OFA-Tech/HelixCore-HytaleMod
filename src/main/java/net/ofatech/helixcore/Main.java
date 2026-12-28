@@ -446,6 +446,32 @@ public final class Main extends JavaPlugin {
                 mods,
                 clock,
                 errors);
+        ties.raids(new net.ofatech.helixcore.application.tribe.CampTies.Raids(
+                rules::warriorsFight,
+                groupsAtStop::atWarWith,
+                places::where,
+                campWar::guards,
+                campWar::works,
+                (player, camp) -> {
+                    // For admins only: it names a camp, and a player is not told where an enemy's is.
+                    var kept = controlCore
+                            .history()
+                            .record(
+                                    "OFATech:HelixCore",
+                                    java.util.Optional.of(player),
+                                    "camp:" + camp.id(),
+                                    Text.key("helixcore.tribe.raid_history", "A camp was raided"),
+                                    "",
+                                    "",
+                                    true);
+                    if (!kept.isSuccess()) {
+                        getLogger()
+                                .atWarning()
+                                .log(
+                                        "History did not keep a raid: %s",
+                                        kept.error().code());
+                    }
+                }));
         summons.campMembers(group -> campFiles.tiedMembers(group, kinds::has));
         driver.groupRoom(group -> summons.room(group, 1));
         driver.towns(camp -> rules.towns() && mods.mayBecomeTown(camp));
@@ -485,6 +511,13 @@ public final class Main extends JavaPlugin {
                         "helixcore",
                         0,
                         net.ofatech.helixcore.application.tribe.CampHomeCard.trade(campScreen, ties, places));
+        raidCard = controlCore
+                .hub()
+                .home()
+                .register(
+                        "helixcore",
+                        0,
+                        net.ofatech.helixcore.application.tribe.CampHomeCard.raid(campScreen, ties, places));
     }
 
     public Main(@Nonnull JavaPluginInit init) {
@@ -4487,6 +4520,9 @@ public final class Main extends JavaPlugin {
         if (campCard != null) {
             campCard.close();
         }
+        if (raidCard != null) {
+            raidCard.close();
+        }
         if (tradeCard != null) {
             tradeCard.close();
         }
@@ -5058,6 +5094,7 @@ public final class Main extends JavaPlugin {
 
     private net.ofatech.controlcore.domain.event.Subscription campCard;
     private net.ofatech.controlcore.domain.event.Subscription tradeCard;
+    private net.ofatech.controlcore.domain.event.Subscription raidCard;
     private net.ofatech.controlcore.domain.event.Subscription looksFollowed;
     private final java.util.List<net.ofatech.controlcore.domain.event.Subscription> hubPages =
             new java.util.ArrayList<>();

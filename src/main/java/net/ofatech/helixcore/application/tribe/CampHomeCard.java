@@ -23,6 +23,8 @@ public final class CampHomeCard {
     private static final String PART = "part|";
     private static final String TRADE = "helixcore:tribe-trade";
     private static final String BUY = "buy|";
+    private static final String RAID = "helixcore:tribe-raid";
+    private static final String TAKE = "raid|";
 
     private CampHomeCard() {}
 
@@ -59,6 +61,32 @@ public final class CampHomeCard {
                 })
                 .onlyFor(player -> sold.apply(player).isPresent())
                 .onClick(click -> HubReply.of(ties.buy(click.player(), named(click), places.where(click.player()))));
+    }
+
+    /**
+     * Taking wood from an enemy's camp. Only to a player who stands in it, so that it never tells where a camp is.
+     */
+    public static HomeCard raid(CampCommands camps, CampTies ties, Places places) {
+        Function<PlayerId, Optional<Camp>> raided = player -> places.where(player)
+                .flatMap(spot -> camps.at(spot.world(), spot.x(), spot.z()))
+                .filter(camp -> ties.mayRaid(player, camp));
+        Text title = Text.key("helixcore.tribe.card_raid", "Camp raid");
+        Text body = Text.key(
+                        "helixcore.tribe.card_raid_body",
+                        "Take {count} wood while none of its warriors is near. Once a day for all raiders.")
+                .with("count", CampTies.LOT);
+        return HomeCard.of(RAID, player -> {
+                    HubElement.Card empty = HubElement.Card.of(RAID, title, body);
+                    return raided.apply(player)
+                            .map(camp -> empty.withButton(HubButton.of(
+                                            TAKE + camp.id(),
+                                            Text.key("helixcore.tribe.card_take", "Raid ({count} wood)")
+                                                    .with("count", CampTies.LOT))
+                                    .dangerous()))
+                            .orElse(empty);
+                })
+                .onlyFor(player -> raided.apply(player).isPresent())
+                .onClick(click -> HubReply.of(ties.raid(click.player(), named(click))));
     }
 
     private static Function<PlayerId, Optional<Camp>> shown(CampCommands camps, CampTies ties, Places places) {

@@ -128,6 +128,8 @@ class CampWarTest {
                 getClass().getClassLoader(), new Class<?>[] {Settlers.class}, (proxy, method, args) -> {
                     if (method.getName().equals("aim")) {
                         targets.put((UUID) args[0], (UUID) args[1]);
+                    } else if (method.getName().equals("near")) {
+                        return args[0].equals(List.of(WARRIOR)) && args[2].equals(16.0);
                     } else if (method.getName().equals("calm")) {
                         targets.remove((UUID) args[0], (UUID) args[1]);
                     }
@@ -166,6 +168,13 @@ class CampWarTest {
         stands(BO, 10);
         pass();
         assertThat(targets).containsOnly(Map.entry(WARRIOR, BO.value()));
+    }
+
+    @Test
+    void aCampIsGuardedByItsWarriorsAloneAndWorksOnlyWhileItRuns() {
+        assertThat(war.guards(BO, camp)).isTrue();
+        assertThat(war.works(camp)).isTrue();
+        assertThat(war.works(camp.in(Camp.State.STOPPED))).isFalse();
     }
 
     @Test

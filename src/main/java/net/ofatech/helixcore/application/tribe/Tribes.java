@@ -154,6 +154,11 @@ public final class Tribes implements TribesApi {
     }
 
     @Override
+    public boolean raid(PlayerId player, UUID camp) {
+        return ties.raidCamp(player, camp);
+    }
+
+    @Override
     public boolean buyWood(PlayerId player, UUID camp) {
         return ties.buyWood(player, camp);
     }

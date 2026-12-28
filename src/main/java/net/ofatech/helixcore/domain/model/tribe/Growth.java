@@ -14,11 +14,18 @@ import net.ofatech.controlcore.domain.model.block.BlockSpot;
  * @param arriving a new member whose record is being made, null otherwise
  * @param knowledge what the camp has learnt from its own finished work; it never goes down
  * @param town it has been one once, and stays one
+ * @param raided when it was last raided, in epoch milliseconds; 0 for never
  */
 public record Growth(
-        boolean village, Duration sinceMember, List<BlockSpot> bushes, UUID arriving, double knowledge, boolean town) {
+        boolean village,
+        Duration sinceMember,
+        List<BlockSpot> bushes,
+        UUID arriving,
+        double knowledge,
+        boolean town,
+        long raided) {
 
-    public static final Growth NONE = new Growth(false, Duration.ZERO, List.of(), null, 0, false);
+    public static final Growth NONE = new Growth(false, Duration.ZERO, List.of(), null, 0, false, 0);
 
     public static final Duration BETWEEN_MEMBERS = Duration.ofMinutes(30);
     public static final int FOOD_FOR_MEMBER = 10;
@@ -49,35 +56,39 @@ public record Growth(
     }
 
     public Growth(boolean village, Duration sinceMember, List<BlockSpot> bushes, UUID arriving) {
-        this(village, sinceMember, bushes, arriving, 0, false);
+        this(village, sinceMember, bushes, arriving, 0, false, 0);
     }
 
     public Growth learned(double more) {
-        return new Growth(village, sinceMember, bushes, arriving, knowledge + more, town);
+        return new Growth(village, sinceMember, bushes, arriving, knowledge + more, town, raided);
     }
 
     public Growth toVillage() {
-        return new Growth(true, sinceMember, bushes, arriving, knowledge, town);
+        return new Growth(true, sinceMember, bushes, arriving, knowledge, town, raided);
     }
 
     public Growth toTown() {
-        return new Growth(village, sinceMember, bushes, arriving, knowledge, true);
+        return new Growth(village, sinceMember, bushes, arriving, knowledge, true, raided);
     }
 
     public Growth waited(Duration more) {
-        return new Growth(village, sinceMember.plus(more), bushes, arriving, knowledge, town);
+        return new Growth(village, sinceMember.plus(more), bushes, arriving, knowledge, town, raided);
     }
 
     public Growth noting(List<BlockSpot> next) {
-        return new Growth(village, sinceMember, next, arriving, knowledge, town);
+        return new Growth(village, sinceMember, next, arriving, knowledge, town, raided);
     }
 
     public Growth expecting(UUID id) {
-        return new Growth(village, sinceMember, bushes, id, knowledge, town);
+        return new Growth(village, sinceMember, bushes, id, knowledge, town, raided);
     }
 
     /** The member is in, and the wait starts again. */
     public Growth arrived() {
-        return new Growth(village, Duration.ZERO, bushes, null, knowledge, town);
+        return new Growth(village, Duration.ZERO, bushes, null, knowledge, town, raided);
+    }
+
+    public Growth raidedAt(long millis) {
+        return new Growth(village, sinceMember, bushes, arriving, knowledge, town, millis);
     }
 }

@@ -3,6 +3,7 @@ package net.ofatech.helixcore.domain.ports;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 
@@ -51,6 +52,11 @@ public interface Settlers {
 
     /** Whether a player or a group answers for the creature with this body. */
     boolean answeredFor(UUID body);
+
+    /** Whether one of these members is alive within reach of the player; true while that cannot be told. */
+    default boolean near(List<UUID> members, PlayerId player, double reach) {
+        return true;
+    }
 
     /** Points a member's loaded body at what it should fight. */
     void aim(UUID member, UUID target);

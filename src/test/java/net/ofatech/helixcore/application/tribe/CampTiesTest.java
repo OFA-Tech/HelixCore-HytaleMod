@@ -7,6 +7,7 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -121,6 +122,12 @@ class CampTiesTest {
                 berries.merge(who, -count, Integer::sum);
                 return true;
             }
+            if (method.getName().equals("takeAll")) {
+                for (Object item : (List<?>) args[1]) {
+                    wood.merge(who, -((ItemCost) item).count(), Integer::sum);
+                }
+                return true;
+            }
             List<Object> left = new java.util.ArrayList<>();
             for (Object item : (List<?>) args[1]) {
                 ItemCost cost = (ItemCost) item;
@@ -144,7 +151,7 @@ class CampTiesTest {
                 (group, more) -> more <= limit,
                 () -> 1,
                 rules,
-                Clock.systemUTC(),
+                () -> now,
                 (message, error) -> {});
     }
 
@@ -699,5 +706,152 @@ class CampTiesTest {
         assertThat(wood.get(ANA)).isEqualTo(4);
         assertThat(held(camp, OAK)).isEqualTo(106);
         assertThat(held(camp, FOOD)).isEqualTo(4);
+    }
+
+    private boolean warOn = true;
+    private boolean guarded;
+    private boolean disk = true;
+    private final java.util.Set<PlayerId> enemies = ConcurrentHashMap.newKeySet();
+    private final Map<PlayerId, Home.Spot> stands = new ConcurrentHashMap<>();
+    private final List<String> history = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+    private Instant now = Instant.parse("2026-12-27T12:00:00Z");
+
+    private CampTies.Raids raids() {
+        return new CampTies.Raids(
+                () -> warOn,
+                (group, player) -> group.equals(clan) && enemies.contains(player),
+                player -> Optional.ofNullable(stands.get(player)),
+                (player, members) -> guarded,
+                camp -> camp.state() == Camp.State.RUNNING,
+                (player, camp) -> history.add(player.value() + " " + camp.id()));
+    }
+
+    private Camp raidable() {
+        Camp camp = stocked(Map.of(OAK, 125));
+        ties.raids(raids());
+        enemies.add(DEE);
+        stands.put(DEE, at(0).orElseThrow());
+        return camp;
+    }
+
+    @Test
+    void anEnemyInAnUnguardedCampTakesTenWoodOnceADayForAllRaiders() {
+        Camp camp = raidable();
+
+        assertThat(said(ties.raid(DEE, camp.id()))).isEqualTo("You raided the camp and took 10 wood.");
+
+        assertThat(wood.get(DEE)).isEqualTo(10);
+        assertThat(held(camp, OAK)).isEqualTo(115);
+        assertThat(history).containsExactly(DEE.value() + " " + camp.id());
+        enemies.add(BO);
+        stands.put(BO, at(0).orElseThrow());
+        now = now.plus(Duration.ofHours(24)).minusSeconds(60);
+        assertThat(said(ties.raid(BO, camp.id()))).isEqualTo("This camp was raided lately; try again in 0 h 1 min.");
+        now = now.plusSeconds(60);
+        assertThat(ties.raidCamp(BO, camp.id())).isTrue();
+        assertThat(held(camp, OAK)).isEqualTo(105);
+    }
+
+    @Test
+    void everyRefusedRaidSaysWhyAndTakesNothing() {
+        Camp camp = raidable();
+        warOn = false;
+        assertThat(said(ties.raid(DEE, camp.id()))).isEqualTo("Camps cannot be raided on this server.");
+        warOn = true;
+        enemies.clear();
+        assertThat(said(ties.raid(DEE, camp.id()))).isEqualTo("Your group is not at war with this camp's group.");
+        enemies.add(DEE);
+        stands.put(DEE, at(900).orElseThrow());
+        assertThat(said(ties.raid(DEE, camp.id()))).isEqualTo("You are not standing in a camp.");
+        stands.put(DEE, at(0).orElseThrow());
+        guarded = true;
+        assertThat(said(ties.raid(DEE, camp.id())))
+                .isEqualTo("Its warriors are too close: none may be within 16 blocks.");
+        guarded = false;
+        files.put(camp.id(), camp.in(Camp.State.STOPPED));
+        assertThat(said(ties.raid(DEE, camp.id()))).isEqualTo("The camp is not working now.");
+        files.put(camp.id(), camp.with(Map.of(OAK, -16)));
+        assertThat(said(ties.raid(DEE, camp.id()))).isEqualTo("The camp has no wood to spare.");
+        files.put(camp.id(), camp.tied(null));
+        assertThat(said(ties.raid(DEE, camp.id()))).isEqualTo("Your group is not at war with this camp's group.");
+        Camp village = Camp.founded(camp.id(), Camp.VILLAGE, "trork", camp.centre())
+                .with(Map.of(OAK, 500))
+                .tied(camp.tie());
+        files.put(camp.id(), village);
+        assertThat(said(ties.raid(DEE, camp.id()))).isEqualTo("A village cannot be raided.");
+
+        assertThat(wood).isEmpty();
+        assertThat(history).isEmpty();
+    }
+
+    @Test
+    void aRaidThatCannotBeSavedOrCarriedGivesNothingAndKeepsTheDay() {
+        Camp camp = raidable();
+        cannotSave = true;
+        assertThat(said(ties.raid(DEE, camp.id()))).isEqualTo("That could not be saved; try again.");
+        cannotSave = false;
+        assertThat(wood).isEmpty();
+        assertThat(files.get(camp.id())).isEqualTo(camp);
+
+        woodRoom = 4;
+        assertThat(said(ties.raid(DEE, camp.id()))).isEqualTo("You have no room for the wood; nothing was taken.");
+        assertThat(wood.getOrDefault(DEE, 0)).isZero();
+        assertThat(files.get(camp.id())).isEqualTo(camp);
+        assertThat(history).isEmpty();
+
+        woodRoom = 1000;
+        assertThat(ties.raidCamp(DEE, camp.id())).isTrue();
+    }
+
+    @Test
+    void twoRaidersAtTheSameMomentGetOneRaid() throws Exception {
+        Camp camp = raidable();
+        enemies.add(BO);
+        stands.put(BO, at(0).orElseThrow());
+        var both = new CyclicBarrier(2);
+        var locked = new Object();
+        CampTies racing = ties(store, (id, action) -> {
+            synchronized (locked) {
+                return Optional.ofNullable(files.get(id)).map(action);
+            }
+        });
+        racing.raids(new CampTies.Raids(
+                () -> true,
+                (group, player) -> true,
+                player -> Optional.of(at(0).orElseThrow()),
+                (player, members) -> {
+                    // Both have passed the first checks before either takes anything.
+                    try {
+                        both.await(5, TimeUnit.SECONDS);
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                    return false;
+                },
+                c -> true,
+                (player, raided) -> {}));
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var one = pool.submit(() -> racing.raidCamp(DEE, camp.id()));
+            var two = pool.submit(() -> racing.raidCamp(BO, camp.id()));
+            assertThat(List.of(one.get(), two.get())).containsExactlyInAnyOrder(true, false);
+        }
+        assertThat(held(camp, OAK)).isEqualTo(115);
+    }
+
+    @Test
+    void theDayOfARaidSurvivesARestart(@TempDir Path folder) {
+        TestSaves saves = new TestSaves();
+        Camp camp = raidable();
+        files(folder, saves).save(camp);
+        CampStore first = files(folder, saves);
+        CampTies before = ties(first, changing(first));
+        before.raids(raids());
+        assertThat(before.raidCamp(DEE, camp.id())).isTrue();
+
+        CampStore again = files(folder, saves);
+        CampTies after = ties(again, changing(again));
+        after.raids(raids());
+
+        assertThat(said(after.raid(DEE, camp.id()))).startsWith("This camp was raided lately");
     }
 }

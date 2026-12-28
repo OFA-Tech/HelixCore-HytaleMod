@@ -1,5 +1,6 @@
 package net.ofatech.helixcore.application.tribe;
 
+import java.time.Duration;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -13,8 +14,10 @@ import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.IntSupplier;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
@@ -42,6 +45,9 @@ public final class CampTies {
 
     static final int KEPT = 100;
 
+    static final double GUARD_REACH = 16;
+    private static final Duration BETWEEN_RAIDS = Duration.ofHours(24);
+
     private static final int NEAR = 400;
     private static final int SHOWN = 4;
 
@@ -55,6 +61,28 @@ public final class CampTies {
     private final CampRule rules;
     private final InstantSource time;
     private final BiConsumer<String, Throwable> errors;
+    private volatile Raids raids;
+
+    /**
+     * What a raid asks of the server.
+     *
+     * @param on the warriors' war setting
+     * @param atWar whether this group is at war with this player
+     * @param warriorsNear whether a living warrior of this camp is within {@link #GUARD_REACH} blocks of the player
+     * @param works whether the camp is at work
+     * @param told a raid that happened
+     */
+    public record Raids(
+            BooleanSupplier on,
+            BiPredicate<String, PlayerId> atWar,
+            Function<PlayerId, Optional<Home.Spot>> where,
+            BiPredicate<PlayerId, Camp> warriorsNear,
+            Predicate<Camp> works,
+            BiConsumer<PlayerId, Camp> told) {}
+
+    public void raids(Raids raids) {
+        this.raids = raids;
+    }
 
     /**
      * @param change changes one camp with nothing else changing any camp, as {@link CampDriver#change} does
@@ -181,16 +209,8 @@ public final class CampTies {
                         if (late.isPresent()) {
                             return late.get();
                         }
-                        Map<String, Integer> moved = new HashMap<>();
+                        Map<String, Integer> moved = lot(camp, lot);
                         moved.put(food, LOT);
-                        for (var held : new TreeMap<>(camp.store()).entrySet()) {
-                            int some = Math.min(held.getValue(), LOT - lot.size());
-                            if (TreeScan.isTrunk(held.getKey()) && some > 0) {
-                                moved.put(held.getKey(), -some);
-                                // One by one, so that a bag takes as much as it has room for.
-                                lot.addAll(Collections.nCopies(some, new ItemCost(held.getKey(), 1)));
-                            }
-                        }
                         sold[0] = camps.save(camp.with(moved));
                         return sold[0] ? null : unsaved();
                     })
@@ -253,17 +273,172 @@ public final class CampTies {
         if (camp.state() != Camp.State.RUNNING) {
             return Optional.of(Text.key("helixcore.tribe.trade_stopped", "The camp is not working now."));
         }
-        int trunks = camp.store().entrySet().stream()
-                .filter(held -> TreeScan.isTrunk(held.getKey()))
-                .mapToInt(Map.Entry::getValue)
-                .sum();
-        if (trunks < KEPT + LOT) {
-            return Optional.of(Text.key("helixcore.tribe.trade_no_wood", "The camp has no wood to spare."));
+        if (!hasSpare(camp)) {
+            return Optional.of(noWood());
         }
         if (camp.store().getOrDefault(Bush.BERRY.food(), 0) + LOT > Camp.STORE_EACH) {
             return Optional.of(Text.key("helixcore.tribe.trade_no_room", "The camp has no room for more berries."));
         }
         return Optional.empty();
+    }
+
+    /** The card's button and command of a raider: what came of it. */
+    Text raid(PlayerId player, UUID camp) {
+        return raid(player, camp, new boolean[1]);
+    }
+
+    /** As {@link #raid}, for mods: whether wood was taken. */
+    public boolean raidCamp(PlayerId player, UUID camp) {
+        boolean[] raided = {false};
+        raid(player, camp, raided);
+        return raided[0];
+    }
+
+    boolean mayRaid(PlayerId player, Camp camp) {
+        Raids now = raids;
+        return now != null
+                && now.on().getAsBoolean()
+                && !camp.village()
+                && holder(camp)
+                        .filter(group -> now.atWar().test(group.id(), player))
+                        .isPresent()
+                && now.where()
+                        .apply(player)
+                        .filter(at -> CampCommands.stands(camp, at.world(), at.x(), at.z()))
+                        .isPresent();
+    }
+
+    private Text raid(PlayerId player, UUID id, boolean[] raided) {
+        Raids now = raids;
+        Camp found = find(id).orElse(null);
+        if (found == null || now == null) {
+            return gone();
+        }
+        Optional<Home.Spot> at = now.where().apply(player);
+        Optional<Text> refused = raidRefusal(now, player, found, at);
+        if (refused.isPresent()) {
+            return refused.get();
+        }
+        // Outside the camps' lock: it waits for the player's world, whose thread runs the camps.
+        if (now.warriorsNear().test(player, found)) {
+            return Text.key(
+                    "helixcore.tribe.raid_guarded", "Its warriors are too close: none may be within 16 blocks.");
+        }
+        List<ItemCost> lot = new ArrayList<>();
+        long[] before = new long[1];
+        boolean[] marked = {false};
+        Text said = change.apply(id, camp -> {
+                    Optional<Text> late = raidRefusal(now, player, camp, at);
+                    if (late.isPresent()) {
+                        return late.get();
+                    }
+                    before[0] = camp.growth().raided();
+                    Camp next = camp.with(lot(camp, lot))
+                            .grown(camp.growth().raidedAt(time.instant().toEpochMilli()));
+                    marked[0] = camps.save(next);
+                    return marked[0] ? null : unsaved();
+                })
+                .orElse(null);
+        if (!marked[0]) {
+            return said == null ? gone() : said;
+        }
+        List<ItemCost> left = items.giveAll(player, lot);
+        int kept = LOT;
+        if (!left.isEmpty()) {
+            Map<String, Integer> given = new HashMap<>();
+            lot.forEach(one -> given.merge(one.itemId(), 1, Integer::sum));
+            left.forEach(one -> given.merge(one.itemId(), -one.count(), Integer::sum));
+            List<ItemCost> back = given.entrySet().stream()
+                    .filter(one -> one.getValue() > 0)
+                    .map(one -> new ItemCost(one.getKey(), one.getValue()))
+                    .toList();
+            if (back.isEmpty() || items.takeAll(player, back)) {
+                restore(player, id, lot, before[0]);
+                return Text.key("helixcore.tribe.raid_no_room", "You have no room for the wood; nothing was taken.");
+            }
+            // What the raider already moved away is theirs: the day is used, and the rest goes back.
+            restore(player, id, left, null);
+            kept = LOT - left.size();
+        }
+        raided[0] = true;
+        now.told().accept(player, found);
+        return Text.key("helixcore.tribe.raid_done", "You raided the camp and took {count} wood.")
+                .with("count", kept);
+    }
+
+    // Wood that did not reach the raider; with a mark, the camp also has its day again.
+    private void restore(PlayerId player, UUID id, List<ItemCost> wood, Long mark) {
+        boolean[] saved = {false};
+        change.apply(id, camp -> {
+            Map<String, Integer> moved = new HashMap<>();
+            wood.forEach(one -> moved.merge(one.itemId(), one.count(), Integer::sum));
+            Camp next = camp.with(moved);
+            saved[0] = camps.save(mark == null ? next : next.grown(next.growth().raidedAt(mark)));
+            return null;
+        });
+        if (!saved[0]) {
+            errors.accept(
+                    "Could not give a camp back " + wood.size() + " wood after a raid by " + player.value(), null);
+        }
+    }
+
+    private Optional<Text> raidRefusal(Raids now, PlayerId player, Camp camp, Optional<Home.Spot> at) {
+        if (!now.on().getAsBoolean()) {
+            return Optional.of(Text.key("helixcore.tribe.raid_off", "Camps cannot be raided on this server."));
+        }
+        if (camp.village()) {
+            return Optional.of(Text.key("helixcore.tribe.raid_village", "A village cannot be raided."));
+        }
+        if (at.filter(spot -> CampCommands.stands(camp, spot.world(), spot.x(), spot.z()))
+                .isEmpty()) {
+            return Optional.of(noCamp());
+        }
+        if (holder(camp).filter(group -> now.atWar().test(group.id(), player)).isEmpty()) {
+            return Optional.of(
+                    Text.key("helixcore.tribe.raid_no_war", "Your group is not at war with this camp's group."));
+        }
+        if (!now.works().test(camp)) {
+            return Optional.of(Text.key("helixcore.tribe.trade_stopped", "The camp is not working now."));
+        }
+        long wait = camp.growth().raided() == 0
+                ? 0
+                : camp.growth().raided()
+                        + BETWEEN_RAIDS.toMillis()
+                        - time.instant().toEpochMilli();
+        if (wait > 0) {
+            long minutes = (wait + 59_999) / 60_000;
+            return Optional.of(Text.key(
+                            "helixcore.tribe.raid_today",
+                            "This camp was raided lately; try again in {hours} h {minutes} min.")
+                    .with("hours", minutes / 60, "minutes", minutes % 60));
+        }
+        return hasSpare(camp) ? Optional.empty() : Optional.of(noWood());
+    }
+
+    private static boolean hasSpare(Camp camp) {
+        int trunks = camp.store().entrySet().stream()
+                .filter(held -> TreeScan.isTrunk(held.getKey()))
+                .mapToInt(Map.Entry::getValue)
+                .sum();
+        return trunks >= KEPT + LOT;
+    }
+
+    // One lot of trunks to hand out, and what that takes off the store.
+    private static Map<String, Integer> lot(Camp camp, List<ItemCost> lot) {
+        Map<String, Integer> moved = new HashMap<>();
+        for (var held : new TreeMap<>(camp.store()).entrySet()) {
+            int some = Math.min(held.getValue(), LOT - lot.size());
+            if (TreeScan.isTrunk(held.getKey()) && some > 0) {
+                moved.put(held.getKey(), -some);
+                // One by one, so that a bag takes as much as it has room for.
+                lot.addAll(Collections.nCopies(some, new ItemCost(held.getKey(), 1)));
+            }
+        }
+        return moved;
+    }
+
+    private static Text noWood() {
+        return Text.key("helixcore.tribe.trade_no_wood", "The camp has no wood to spare.");
     }
 
     /** Ends the tie between the chosen group and the camp the player stands in, or its only camp. */

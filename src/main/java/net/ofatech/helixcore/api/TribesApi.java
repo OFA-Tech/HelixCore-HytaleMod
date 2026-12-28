@@ -164,6 +164,15 @@ public interface TribesApi {
     boolean buyWood(PlayerId player, UUID camp);
 
     /**
+     * A player at war with the group that befriended a camp takes 10 of its wood, standing in it with none of its
+     * warriors within 16 blocks. At most once a day for each camp, for all raiders together; the camp keeps 100 trunks.
+     * Never a village, and only while camp warriors fight in group wars. It waits for the player's world.
+     *
+     * @return whether wood was taken
+     */
+    boolean raid(PlayerId player, UUID camp);
+
+    /**
      * Ends a camp's tie, whichever group it is to, as an admin's command does.
      *
      * @return false if the camp had no tie, or it could not be saved

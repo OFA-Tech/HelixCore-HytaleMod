@@ -26,6 +26,7 @@
   ControlCore together counts everyone as new. A picked Human can start over like any other race.
 - A Camp trade card on the Home page sells the befriended camp's wood: 10 trunks for 10 berries, and the camp keeps
   100 trunks. Mods can do the same with `api.tribes().buyWood`.
+- Camp raids. A player at war with the group that befriended a camp can take 10 of its wood while standing in it with none of its warriors within 16 blocks, from a "Camp raid" card on Home. Once a day for each camp, for all raiders together; the camp keeps 100 trunks. Villages cannot be raided, and there are no raids while camp warriors do not fight in group wars. Admins see each raid in History. Mods use `api.tribes().raid`.
 - Camps learn two things. At 50 knowledge a new member costs 8 berries instead of 10, and at 150 a camp has one more
   warrior place. A camp that already knows enough gets both at once.
 - A summon or rival kind whose creature wanders off by itself is refused, and the log says why.

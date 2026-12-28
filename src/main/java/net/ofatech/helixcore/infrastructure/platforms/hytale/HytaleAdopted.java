@@ -224,12 +224,17 @@ public final class HytaleAdopted implements WildCreatures {
 
     @Override
     public List<UUID> near(PlayerId player, double range) {
+        return around(player, range).orElse(List.of());
+    }
+
+    @Override
+    public Optional<List<UUID>> around(PlayerId player, double range) {
         return HytalePlayers.ask(
                 player,
                 (playerRef, entity, store, world) -> {
                     TransformComponent at = store.getComponent(entity, TransformComponent.getComponentType());
                     if (at == null) {
-                        return List.<UUID>of();
+                        return Optional.<List<UUID>>empty();
                     }
                     Map<UUID, Double> found = new HashMap<>();
                     for (Ref<EntityStore> other : TargetUtil.getAllEntitiesInSphere(at.getPosition(), range, store)) {
@@ -242,12 +247,12 @@ public final class HytaleAdopted implements WildCreatures {
                             found.put(id.getUuid(), where.getPosition().distance(at.getPosition()));
                         }
                     }
-                    return found.entrySet().stream()
+                    return Optional.of(found.entrySet().stream()
                             .sorted(Map.Entry.comparingByValue())
                             .map(Map.Entry::getKey)
-                            .toList();
+                            .toList());
                 },
-                List.of());
+                Optional.empty());
     }
 
     @Override

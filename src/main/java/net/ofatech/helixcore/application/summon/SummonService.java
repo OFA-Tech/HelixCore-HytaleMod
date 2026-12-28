@@ -2017,6 +2017,16 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     }
 
     @Override
+    public boolean near(List<UUID> members, PlayerId player, double reach) {
+        return wild.around(player, reach)
+                .map(around -> members.stream()
+                        .map(this::find)
+                        .flatMap(Optional::stream)
+                        .anyMatch(member -> member.diedAt() == null && around.contains(member.body())))
+                .orElse(true);
+    }
+
+    @Override
     public void aim(UUID member, UUID target) {
         find(member).map(Individual::body).ifPresent(body -> wild.aim(body, target));
     }
