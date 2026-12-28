@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: the hub's Character page names a player's race when they have no species, and the Heritage skill node has a picture.
 - In Portuguese and Spanish, the key tag of an ability slot with no key now shows the slot number instead of a cut word.
 - Fixed: hovering a cell of the Skill wheel no longer locks the page while nothing has to change.
 - Fixed: an unusual error behind a button on a HelixCore page now closes the page, not leave it loading.

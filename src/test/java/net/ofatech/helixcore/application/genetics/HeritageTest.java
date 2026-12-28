@@ -139,6 +139,22 @@ class HeritageTest {
         Heritage.register(progress, kinds, genetics);
     }
 
+    @Test
+    void everyBuiltInNodeNamesAPictureThatExists() {
+        assertThat(progress.trees().stream().filter(tree -> tree.id().equals(Heritage.TREE)))
+                .flatExtracting(tree -> tree.nodes())
+                .isNotEmpty()
+                .allSatisfy(node -> {
+                    for (int texels : new int[] {16, 32}) {
+                        assertThat(getClass()
+                                        .getResource("/Common/UI/Custom/Pages/HelixCore/Icons/" + texels + "/"
+                                                + node.icon() + "@2x.png"))
+                                .as("%s at %s", node.id(), texels)
+                                .isNotNull();
+                    }
+                });
+    }
+
     private boolean buy() {
         return progress.buy(ANA, Heritage.TREE, "trork").isSuccess();
     }

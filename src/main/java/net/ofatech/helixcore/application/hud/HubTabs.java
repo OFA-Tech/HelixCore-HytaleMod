@@ -171,6 +171,18 @@ public final class HubTabs {
         return character(levels, choices, genetics, energies, standings, afflictions, needs, aging, player -> "");
     }
 
+    // A character of mixed heritage is saved as "race+race"; a race whose mod is gone is left out.
+    private static Optional<String> raceNames(GeneticsApi genetics, PlayerId player) {
+        return genetics.of(player)
+                .race()
+                .map(joined -> List.of(joined.split("\\+")).stream()
+                        .flatMap(id -> genetics.races().stream()
+                                .filter(race -> race.id().equals(id)))
+                        .map(race -> say(player, race.nameText()))
+                        .collect(java.util.stream.Collectors.joining(", ")))
+                .filter(names -> !names.isEmpty());
+    }
+
     /** @param lineage what the lineage card says for a player; empty for no card */
     public static Tab character(
             LevelService levels,
@@ -325,7 +337,8 @@ public final class HubTabs {
                     return new Page(
                             genetics.species(player)
                                     .map(Species::name)
-                                    .orElse(say(player, Text.key("helixcore.hub.no_species", "No species"))),
+                                    .or(() -> raceNames(genetics, player))
+                                    .orElseGet(() -> say(player, Text.key("helixcore.hub.no_species", "No species"))),
                             String.join(" - ", subtitle),
                             String.valueOf(state.level()),
                             say(

@@ -26,6 +26,7 @@ import net.ofatech.helixcore.application.progress.StandingService;
 import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
 import net.ofatech.helixcore.domain.model.genetics.GeneticState;
 import net.ofatech.helixcore.domain.model.genetics.Genome;
+import net.ofatech.helixcore.domain.model.genetics.Race;
 import net.ofatech.helixcore.domain.model.genetics.Species;
 import net.ofatech.helixcore.domain.model.progress.Choice;
 import net.ofatech.helixcore.domain.model.progress.Leveling;
@@ -95,6 +96,9 @@ class CharacterTabTest {
 
     private java.util.function.Function<PlayerId, String> lineage = player -> "";
 
+    private Optional<Species> species = Optional.of(new Species("demo:vampire", "Vampire", Set.of("vampire")));
+    private Optional<String> race = Optional.empty();
+
     private HubSession.Tab tab() {
         var needs = new NeedService(
                 TestTables.fresh(),
@@ -127,7 +131,7 @@ class CharacterTabTest {
                 Map.of(),
                 Set.of(),
                 Optional.empty(),
-                Optional.empty(),
+                race,
                 Map.of());
         GeneticsApi genetics = (GeneticsApi) Proxy.newProxyInstance(
                 getClass().getClassLoader(),
@@ -136,7 +140,8 @@ class CharacterTabTest {
                     case "of" -> dna;
                     case "visibleGenes" -> Set.of("demo:night_eyes");
                     case "expression" -> Optional.of(Expression.ACTIVE);
-                    case "species" -> Optional.of(new Species("demo:vampire", "Vampire", Set.of("vampire")));
+                    case "species" -> species;
+                    case "races" -> Race.SHIPPED;
                     default -> null;
                 });
         return HubTabs.character(levels, choices, genetics, energies, standings, afflictions, needs, aging, lineage);
@@ -179,6 +184,24 @@ class CharacterTabTest {
                 .extracting(HubSession.Card::action)
                 .containsExactly("");
         assertThat(tab.act(ana, "choose|demo:king")).isEqualTo("You have not unlocked King yet.");
+    }
+
+    @Test
+    void withNoSpeciesTheTitleIsTheRaceAndOnlyWithNeitherSaysSo() {
+        levels.load(ana);
+        species = Optional.empty();
+
+        race = Optional.of(Race.TRORK.id());
+        assertThat(tab().page(ana).title()).isEqualTo("Trork");
+
+        race = Optional.of(Race.HUMAN.id() + "+" + Race.TRORK.id());
+        assertThat(tab().page(ana).title()).isEqualTo("Human, Trork");
+
+        race = Optional.of("gone:race");
+        assertThat(tab().page(ana).title()).isEqualTo("No species");
+
+        race = Optional.empty();
+        assertThat(tab().page(ana).title()).isEqualTo("No species");
     }
 
     @Test

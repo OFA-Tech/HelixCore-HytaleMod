@@ -33,6 +33,7 @@ public final class Heritage {
 
     private static SkillTree.Node node(String id, Race race) {
         return new SkillTree.Node(id, race.name(), 1, Set.of(), List.of())
+                .withIcon("bloodline")
                 .withNeeds(List.of(new Requirement.Custom(
                         RACE_NEED, new Values(java.util.Map.of("race", race.id())), race.name())));
     }
