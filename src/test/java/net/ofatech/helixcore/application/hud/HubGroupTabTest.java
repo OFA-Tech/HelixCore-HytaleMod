@@ -334,6 +334,7 @@ class HubGroupTabTest {
         press(ANA, "Show Cy Clan who is online");
         assertThat(card(ANA, "Show Cy Clan who is online").button()).isEqualTo("Stop");
         press(ANA, "Share signals with Cy Clan");
+        assertThat(card(ANA, "Share signals with Cy Clan").button()).isEqualTo("Stop");
         assertThat(card(ANA, "Show Cy Clan who is online").button())
                 .as("ticking one keeps the other")
                 .isEqualTo("Stop");
@@ -404,6 +405,13 @@ class HubGroupTabTest {
         assertThat(card(BO, "Night Coven").danger()).isTrue();
         assertThat(card(BO, "Night Coven").body()).contains("everybody will see");
         assertThat(titles(ANA)).doesNotContain("Membership of Night Coven");
+
+        var session = new HubSession(BO, List.of(tab));
+        String show = card(BO, "Membership of Night Coven").action();
+        session.act(show);
+        assertThat(card(BO, "Membership of Night Coven").note()).isEqualTo("Secret member");
+        session.act(show);
+        assertThat(groups.find(coven).orElseThrow().hidden()).isEmpty();
     }
 
     @Test

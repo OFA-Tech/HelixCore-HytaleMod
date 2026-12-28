@@ -372,12 +372,12 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | Home — Camp raid — Raid | Click Raid and confirm while eligible | Takes wood if no warrior blocks it and the daily limit is available. | CampDriverTest#theRaidCardShowsOnlyToAnEnemyStandingInTheCampWhileWarriorsFight | not tested | |
 | Home — Tracked goal card | With a quest or contract tracked, reopen Home | Shows the goal held by ControlCore and its progress. | none | not tested | |
 | Home — Tracked goal — Stop tracking | Click the shared Stop tracking/Untrack control, or use `/cc-untrack` | Removes the tracker; HelixCore does not restore a manually stopped goal. | none | not tested | |
-| Quest/contract tracker HUD | Click Track or run `/hx-track <name or id>` with an eligible goal | One shared objective box with text and progress bar when applicable; updates, restores if eligible, clears on completion/removal. | none | not tested | |
+| Quest/contract tracker HUD | Click Track or run `/hx-track <name or id>` with an eligible goal | One shared objective box with text and progress bar when applicable; updates, restores if eligible, clears on completion/removal. | `TrackerTest#aTrackedQuestFollowsItsCountAndLeavesOnceClaimed` | not tested | |
 | Ability slots/resource HUD | Enable Ability slots in ControlCore and assign some powers | Shows six slots, bindings, cooldown/state/mastery and resource bars. | SlotHudServiceTest#aPlayerSeesEverySlotWithItsKeyNameAndState | not tested | |
 | Ability slots HUD — toggle | Change the Ability slots control in ControlCore HUD settings | Shows or removes the HelixCore overlay. | SlotHudServiceTest#aHiddenHudIsRemovedAndNoLongerUpdated | not tested | |
 | Notice overlay | Trigger e.g. a form upkeep message, choice offer or creature transfer | Shows title/body one at a time, then hides; no click actions. | HubSessionTest#noticesShowOneAtATimeAndThenHide | not tested | |
 | Bestiary chapter | Open ControlCore Guide and select Bestiary | Shows the intro and entries unlocked by meeting creatures. | ControlCoreBestiaryGuideTest#meetingOpensTheSeenPagesAndOnlyDefeatingTheRest | not tested | |
-| Bestiary — entry button | Click a discovered creature name or run `/hx-bestiary <id>` | Shows seen content; defeated material appears only after defeating it. | none | not tested | |
+| Bestiary — entry button | Click a discovered creature name or run `/hx-bestiary <id>` | Shows seen content; defeated material appears only after defeating it. | `ControlCoreBestiaryGuideTest#theCommandOpensAnEntryOrSaysWhereTheChapterIs` | not tested | |
 | Skill wheel page | Run `/hx-wheel`, use header button or configured key | Shows category/group rings and owned powers, page controls and contextual detail. | WheelSessionTest#theFirstCategoryOpensWithItsPowersAndNoMiddleRingForOneGroup | not tested | |
 | Skill wheel — Category | Click a category chip | Shows its groups and first page of powers. | WheelSessionTest#aCategoryWithSeveralGroupsShowsTheMiddleRing | not tested | |
 | Skill wheel — Group | Click middle-ring group when several exist | Shows that group's powers. | WheelSessionTest#aCategoryWithSeveralGroupsShowsTheMiddleRing | not tested | |
@@ -462,9 +462,9 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | Mod Hub — Skills page | /cc-hub → Mod Hub → Skills | Skill-tree cards with learned/total progress and points. | none | not tested | |
 | Mod Hub — Skills — Open tree | /cc-hub → Mod Hub → Skills: Click Open on a tree card. | Opens its custom Skill Tree page. | none | not tested | |
 | /hx-hub — Abilities page | `/hx-hub` → Abilities | Per-ability cards show ownership, availability, assignment and details. | ScreensTest#theAbilitiesTabListsEveryAbilityWhoseItIsAndItsSlot | not tested | |
-| Mod Hub — Abilities page | /cc-hub → Mod Hub → Abilities | Per-ability cards show ownership, availability, assignment and details. | none | not tested | |
+| Mod Hub — Abilities page | /cc-hub → Mod Hub → Abilities | Per-ability cards show ownership, availability, assignment and details. | `HubPagesTest#eachModHubPageShowsItsOwnTab` | not tested | |
 | /hx-hub — Traits page | `/hx-hub` → Traits | Current traits and appearance modifiers. | ScreensTest#theTraitsTabShowsTraitsAndLooks | not tested | |
-| Mod Hub — Traits page | /cc-hub → Mod Hub → Traits | Current traits and appearance modifiers. | none | not tested | |
+| Mod Hub — Traits page | /cc-hub → Mod Hub → Traits | Current traits and appearance modifiers. | `HubPagesTest#eachModHubPageShowsItsOwnTab` | not tested | |
 | /hx-hub — Races page | `/hx-hub` → Races | Registered races, requirements and gifts. | ScreensTest#theRacesTabOffersThePickerOnlyToACharacterWithoutDna | not tested | |
 | /hx-hub — Races — Open picker | `/hx-hub` → Races: With no DNA, click Open picker on a race card. | Opens the race selection step. | ScreensTest#theRacesTabOffersThePickerOnlyToACharacterWithoutDna | not tested | |
 | Mod Hub — Races page | /cc-hub → Mod Hub → Races | Registered races, requirements and gifts. | none | not tested | |
@@ -489,7 +489,7 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | /hx-hub — Group — Approve applicant | `/hx-hub` → Group: With authority, click Approve on an application. | Admits the applicant. | HubGroupTabTest#makeMainAcceptAndApproveWorkFromTheTab | not tested | |
 | /hx-hub — Group — Refuse applicant | `/hx-hub` → Group: With authority, click Refuse on an application. | Declines the application. | HubGroupTabTest#makeMainAcceptAndApproveWorkFromTheTab | not tested | |
 | /hx-hub — Group — Hide membership | `/hx-hub` → Group: Click Hide when the membership may be hidden. | Hides it. | HubGroupTabTest#aSecretMembershipIsHiddenAtOnceAndShownOnlyOnASecondPress | not tested | |
-| /hx-hub — Group — Show membership | `/hx-hub` → Group: Click Show twice on a secret membership. | Makes the membership public. | none | not tested | |
+| /hx-hub — Group — Show membership | `/hx-hub` → Group: Click Show twice on a secret membership. | Makes the membership public. | `HubGroupTabTest#aSecretMembershipIsHiddenAtOnceAndShownOnlyOnASecondPress` | not tested | |
 | /hx-hub — Group — Leave group | `/hx-hub` → Group: Click Leave twice as a member. | Leaves the selected group; confirmation describes consequences. | HubGroupTabTest#leavingActsOnTheSelectedGroupOnly | not tested | |
 | /hx-hub — Group — Disband group | `/hx-hub` → Group: Click Disband twice as owner. | Ends the selected group with the displayed consequences. | none | not tested | |
 | /hx-hub — Group — Sign contract | `/hx-hub` → Group: Click Sign on an offer you can sign twice to confirm. | Signs it, provided any required items are handed in. | HubContractsTest#anOfferIsSignedFromTheTabWithItsTermsInView | not tested | |
@@ -499,14 +499,14 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | /hx-hub — Group — Cancel active contract | `/hx-hub` → Group: Click Cancel and confirm. | Requests or completes cancellation under the deal's terms. | HubContractsTest#bothHaveToCancel | not tested | |
 | /hx-hub — Group — Track contract | `/hx-hub` → Group: Click Track on your active contract. | Puts the contract on the shared tracker. | none | not tested | |
 | /hx-hub — Group — Offer peace | `/hx-hub` → Group: Click Offer peace on the war card twice to confirm. | Offers peace to the other side. | HubGroupTabTest#aWarWithASideOfSeveralGroupsIsAnsweredFromTheTab | not tested | |
-| /hx-hub — Group — End relation | `/hx-hub` → Group: Click End on an eligible relation and confirm. | Ends the relation shown. | none | not tested | |
+| /hx-hub — Group — End relation | `/hx-hub` → Group: Click End on an eligible relation and confirm. | Ends the relation shown. | `HubGroupTabTest#onlyWhoMayManageThemGetsButtons` | not tested | |
 | /hx-hub — Group — Share online | `/hx-hub` → Group: Click Share on Show who is online. | Enables online visibility sharing for that partner. | HubGroupTabTest#partnersTickWhatTheyShare | not tested | |
 | /hx-hub — Group — Stop sharing online | `/hx-hub` → Group: Click Stop on Show who is online. | Disables online visibility sharing for that partner. | HubGroupTabTest#partnersTickWhatTheyShare | not tested | |
-| /hx-hub — Group — Share signals | `/hx-hub` → Group: Click Share on Share signals. | Enables signal sharing for that partner. | none | not tested | |
+| /hx-hub — Group — Share signals | `/hx-hub` → Group: Click Share on Share signals. | Enables signal sharing for that partner. | `HubGroupTabTest#partnersTickWhatTheyShare` | not tested | |
 | /hx-hub — Group — Stop sharing signals | `/hx-hub` → Group: Click Stop on Share signals. | Disables signal sharing for that partner. | none | not tested | |
 | /hx-hub — Group — Accept relation offer | `/hx-hub` → Group: Click Accept on an incoming relation card. | Accepts the displayed relation/peace offer. | HubGroupTabTest#anOfferIsAcceptedFromTheTab | not tested | |
-| /hx-hub — Group — Join faction | `/hx-hub` → Group: Click Join twice on an offer for the selected group. | Joins the faction if still allowed. | none | not tested | |
-| /hx-hub — Group — Leave faction | `/hx-hub` → Group: Click Leave faction twice. | Leaves if allowed; changed consequences must be reviewed again. | none | not tested | |
+| /hx-hub — Group — Join faction | `/hx-hub` → Group: Click Join twice on an offer for the selected group. | Joins the faction if still allowed. | `HubGroupTabTest#aFactionIsJoinedFromTheTabOnTheSecondPress` | not tested | |
+| /hx-hub — Group — Leave faction | `/hx-hub` → Group: Click Leave faction twice. | Leaves if allowed; changed consequences must be reviewed again. | `HubGroupTabTest#joiningAFactionTakesASecondPressAndSaysWhatEnds` | not tested | |
 | /hx-hub — Group — Call retained creature | `/hx-hub` → Group: Click Call on an available saved creature. | Calls that individual, keeping its saved state. | none | not tested | |
 | /hx-hub — Group — Send away retained creature | `/hx-hub` → Group: Click Send away on a live called creature. | Dismisses the body while keeping its saved record. | none | not tested | |
 | /hx-hub — Group — Call missing-body creature | `/hx-hub` → Group: Click Call twice when its prior body could not be found (group creature). | Acknowledges the risk and calls the creature if allowed. | none | not tested | |
@@ -552,7 +552,7 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | Mod Hub — Group — Give held item (needs ControlCore 0.30.0) | /cc-hub → Mod Hub → Group: Hold allowed gear, then click Give held item. | Transfers that item to the creature. | none | not tested | |
 | Mod Hub — Group — Take gear back (needs ControlCore 0.30.0) | /cc-hub → Mod Hub → Group: Click Take item back on a stored item card. | Returns that item if the shown gear still matches. | none | not tested | |
 | Mod Hub — Group — Release retained creature (needs ControlCore 0.30.0) | /cc-hub → Mod Hub → Group: Click Release twice. | Removes the retained relationship with the consequences shown. | none | not tested | |
-| /hx-hub — Summons page | `/hx-hub` → Summons | Available kinds, active unnamed summons, personal retained creatures, incoming gifts and waiting gear. | none | not tested | |
+| /hx-hub — Summons page | `/hx-hub` → Summons | Available kinds, active unnamed summons, personal retained creatures, incoming gifts and waiting gear. | `GearCommandsTest#takeBackThroughTheSummonsTab` | not tested | |
 | /hx-hub — Summons — Call unnamed summon | `/hx-hub` → Summons: Click Call on an available kind. | Calls one instance. | NamedSummonTest#theButtonsOfAKindRunOffThePageThreadToo | not tested | |
 | /hx-hub — Summons — Dismiss unnamed summons | `/hx-hub` → Summons: Click Dismiss on Send them away. | Dismisses unnamed summons. | NamedSummonTest#theButtonsOfAKindRunOffThePageThreadToo | not tested | |
 | /hx-hub — Summons — Name unnamed summon | `/hx-hub` → Summons: Type a name on an eligible active summon, then Name. | Creates a saved named record. | NamedSummonTest#theHubNamesFromATextFieldOffThePageThread | not tested | |
@@ -588,7 +588,7 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | Mod Hub — Summons — Release retained creature (needs ControlCore 0.30.0) | /cc-hub → Mod Hub → Summons: Click Release twice. | Removes the retained relationship with the consequences shown. | none | not tested | |
 | /hx-hub — Constructs page | `/hx-hub` → Constructs | Saved blueprint cards with each size and current selection. | none | not tested | |
 | /hx-hub — Constructs — Choose | `/hx-hub` → Constructs: Click Choose on another blueprint. | Selects the blueprint used by the construct power. | none | not tested | |
-| /hx-hub — Constructs — Delete | `/hx-hub` → Constructs: Click Delete twice on a saved blueprint. | Deletes the blueprint. | none | not tested | |
+| /hx-hub — Constructs — Delete | `/hx-hub` → Constructs: Click Delete twice on a saved blueprint. | Deletes the blueprint. | `ConstructServiceTest#theSecondPressDeletesTheShapeShown` | not tested | |
 | Mod Hub — Constructs page | /cc-hub → Mod Hub → Constructs | Saved blueprint cards with each size and current selection. | none | not tested | |
 | Mod Hub — Constructs — Choose | /cc-hub → Mod Hub → Constructs: Click Choose on another blueprint. | Selects the blueprint used by the construct power. | none | not tested | |
 | Mod Hub — Constructs — Delete | /cc-hub → Mod Hub → Constructs: Click Delete twice on a saved blueprint. | Deletes the blueprint. | none | not tested | |
@@ -622,7 +622,7 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | Mod Hub — Spell — Compose | /cc-hub → Mod Hub → Spell: Choose both parts, then click Compose. | Builds the spell choice with the displayed strength. | none | not tested | |
 | /hx-hub — Info card page | `/hx-hub` → Info card | Character info of the player looked at or selected plus online player cards. | InfoTabTest#thePlayerLookedAtIsShownFirstAndTheOthersCanBePicked | not tested | |
 | /hx-hub — Info card — Look | `/hx-hub` → Info card: Click Look beside an online player. | Shows the chosen player's info in your own view. | InfoTabTest#aPickedPlayerReplacesTheOneLookedAt | not tested | |
-| Mod Hub — Info card page | /cc-hub → Mod Hub → Info card | Character info of the player looked at or selected plus online player cards. | none | not tested | |
+| Mod Hub — Info card page | /cc-hub → Mod Hub → Info card | Character info of the player looked at or selected plus online player cards. | `HubPagesTest#eachModHubPageShowsItsOwnTab` | not tested | |
 | Mod Hub — Info card — Look | /cc-hub → Mod Hub → Info card: Click Look beside an online player. | Shows the chosen player's info in your own view. | none | not tested | |
 | /hx-hub — Actions page | `/hx-hub` → Actions | Permission-filtered command topics; selecting a topic shows its commands. | CommandScreenTest#topicsLeadToCommandsAndOnlyThoseThePlayerMayRun | not tested | |
 | /hx-hub — Actions — Open topic | `/hx-hub` → Actions: Click Open on a topic card. | Lists its allowed commands. | CommandScreenTest#topicsLeadToCommandsAndOnlyThoseThePlayerMayRun | not tested | |

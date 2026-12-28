@@ -116,6 +116,20 @@ class ConstructServiceTest {
     }
 
     @Test
+    void theSecondPressDeletesTheShapeShown() {
+        standing = List.of(new Blueprint.Cell(2, 0, 0));
+        designs.save(ANA, "Hammer", 1);
+        var tab = net.ofatech.helixcore.application.hud.HubTabs.constructs(designs);
+        var session = new net.ofatech.helixcore.application.hud.HubSession(ANA, List.of(tab));
+        String delete = tab.page(ANA).cards().getFirst().action();
+
+        session.act(delete);
+        session.act(delete);
+
+        assertThat(saved.get(ANA).saved()).isEmpty();
+    }
+
+    @Test
     void theSecondPressDoesNotDeleteAShapeThatWasSavedAgain() {
         standing = List.of(new Blueprint.Cell(2, 0, 0));
         designs.save(ANA, "Hammer", 1);

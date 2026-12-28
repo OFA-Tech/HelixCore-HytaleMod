@@ -196,6 +196,63 @@ class HubPagesTest {
     }
 
     @Test
+    void eachModHubPageShowsItsOwnTab() {
+        List<String> names = List.of(
+                "character",
+                "skills",
+                "abilities",
+                "traits",
+                "races",
+                "quests",
+                "shop",
+                "constructs",
+                "weapons",
+                "training",
+                "travel",
+                "bonds",
+                "spell",
+                "forms",
+                "info",
+                "rivals",
+                "rival-admin");
+        java.util.function.Function<String, Tab> own = name -> tab(name, name);
+        List<HubPage> pages = HubPages.all(
+                player -> own.apply("info"),
+                own.apply("character"),
+                own.apply("skills"),
+                own.apply("abilities"),
+                own.apply("traits"),
+                own.apply("races"),
+                own.apply("quests"),
+                own.apply("shop"),
+                own.apply("constructs"),
+                own.apply("weapons"),
+                own.apply("training"),
+                own.apply("travel"),
+                own.apply("bonds"),
+                player -> own.apply("spell"),
+                own.apply("forms"),
+                own.apply("rivals"),
+                player -> true,
+                own.apply("rival-admin"),
+                player -> true,
+                (what, who) -> {},
+                player -> true);
+
+        for (String name : names) {
+            HubPage page = pages.stream()
+                    .filter(one -> one.id().equals("helixcore:" + name))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(page.content().apply(ANA))
+                    .filteredOn(e -> e instanceof HubElement.Heading)
+                    .first()
+                    .satisfies(e -> assertThat(((HubElement.Heading) e).text().fallbackText())
+                            .isEqualTo(name));
+        }
+    }
+
+    @Test
     void theRealTabsDrawForAPlayerWithNoDataInTheirOwnLanguage() {
         PowersApi powers = stub(PowersApi.class, Map.of("traits", Map.of(), "looks", Map.of()));
         BondStore store = stub(BondStore.class, Map.of("load", List.of()));
