@@ -290,7 +290,9 @@ public final class RacePick {
                     .orElse(null);
         } else if (pending().isEmpty()) {
             if (id.equals(CONFIRM)) {
-                if (twice != null && !twice.confirmed(player, names(",") + new java.util.TreeMap<>(choices))) {
+                // Named by this page too: a first press on a page since closed does not count here.
+                String what = System.identityHashCode(this) + names(",") + new java.util.TreeMap<>(choices);
+                if (twice != null && !twice.confirmed(player, what)) {
                     asked = true;
                     return Optional.empty();
                 }

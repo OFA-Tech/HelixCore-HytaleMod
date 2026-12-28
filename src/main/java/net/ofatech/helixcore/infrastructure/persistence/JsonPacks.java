@@ -711,7 +711,7 @@ public final class JsonPacks implements PacksApi {
                                         o.has("takenByKill")
                                                 && o.get("takenByKill").getAsBoolean(),
                                         (int) number(o, "holders", 1))));
-        if (pack.has("homes") && pack.get("homes").isJsonObject()) {
+        if (pack.has("homes")) {
             try {
                 JsonObject o = pack.getAsJsonObject("homes");
                 List<HomeRules.Need> needs = new ArrayList<>();
@@ -1088,16 +1088,19 @@ public final class JsonPacks implements PacksApi {
                                         itemCosts(o),
                                         gives(o))));
         each(pack, "items", name, problems, o -> {
+            // The whole entry is read before any of it is used, so a refused one changes nothing.
+            ItemPower power = o.has("gives")
+                    ? new ItemPower(
+                            text(o, "item"),
+                            ItemPower.Where.valueOf(text(o, "where", o.has("slot") ? "accessory" : "any")
+                                    .toUpperCase(Locale.ROOT)),
+                            gives(o))
+                    : null;
             if (o.has("slot")) {
                 api.items().fit(text(o, "item"), text(o, "slot"));
             }
-            if (o.has("gives")) {
-                api.items()
-                        .register(new ItemPower(
-                                text(o, "item"),
-                                ItemPower.Where.valueOf(text(o, "where", o.has("slot") ? "accessory" : "any")
-                                        .toUpperCase(Locale.ROOT)),
-                                gives(o)));
+            if (power != null) {
+                api.items().register(power);
             }
         });
         return problems;

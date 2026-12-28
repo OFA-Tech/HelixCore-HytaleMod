@@ -1047,4 +1047,20 @@ class JsonPacksTest {
         assertThat(packs.load("bad.json", """
                 {"chooseOffers": [{"id": "demo:empty", "name": "E", "options": [{"id": "demo:n", "name": "N"}]}]}""")).singleElement().asString().contains("chooseOffers[0]", "gives nothing");
     }
+
+    @Test
+    void homesThatAreNotAnObjectAreReported() {
+        assertThat(packs.load("homes.json", "{\"homes\": [1]}"))
+                .singleElement()
+                .asString()
+                .contains("homes");
+    }
+
+    @Test
+    void anItemEntryThatIsRefusedChangesNoSlot() {
+        assertThat(packs.load("items.json", """
+                {"items": [{"item": "Ring", "slot": "ring", "where": "nowhere", "gives": []}]}""")).hasSize(1);
+
+        assertThat(calls).noneMatch(call -> call.contains("ring"));
+    }
 }

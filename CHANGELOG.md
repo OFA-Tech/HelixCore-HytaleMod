@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Fixed: closing the race reset page and opening it again within 30 seconds let one press replace your race and use
+  the item. A page now asks twice by itself.
+- Fixed: the Accessories page asked for its slot picture by the wrong capitals.
+- Fixed: a data pack's `homes` that is not an object is now reported, and an `items` entry that is refused no longer
+  changes which slot its item fits.
+- Fixed: a mod can track a contract by its id while another of the player's groups is selected.
 - The Mod Hub's Forms page has a search box once you have learned more than twelve forms.
 - Fixed: on a real server no creature record could be saved or read, so camps stayed half-founded and named or
   adopted creatures were not kept. A camp left half-founded is finished at the next start.

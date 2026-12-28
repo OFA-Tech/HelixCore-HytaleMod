@@ -69,7 +69,11 @@ class TrackerTest {
     }
 
     private Tracker tracker() {
-        Goals goals = new Goals(progress, world.words, player -> world.ana, (player, group) -> group.equals(world.ana));
+        return tracker(
+                new Goals(progress, world.words, player -> world.ana, (player, group) -> group.equals(world.ana)));
+    }
+
+    private Tracker tracker(Goals goals) {
         StateStore<TrackedGoal> store = new StateStore<>() {
             @Override
             public TrackedGoal load(PlayerId player) {
@@ -256,5 +260,15 @@ class TrackerTest {
         assertThat(api.track(ANA, "Hunt").value()).isEqualTo("Hunt");
         assertThat(box.line(ANA)).isEqualTo("Fed 0/2");
         assertThat(saved.get(ANA)).isEqualTo(new TrackedGoal(QUEST));
+    }
+
+    @Test
+    void aContractOfAGroupNotSelectedIsTrackedByItsId() {
+        var signed = world.signedPeace();
+        Goals elsewhere = new Goals(progress, world.words, player -> "another", (player, group) -> true);
+        Tracker other = tracker(elsewhere);
+
+        assertThat(other.track(ANA, "contract:" + world.ana + ":" + signed.id()).isSuccess())
+                .isTrue();
     }
 }

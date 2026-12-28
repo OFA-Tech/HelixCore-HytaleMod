@@ -90,9 +90,8 @@ public final class Tracker implements TrackingApi {
                                     "ids",
                                     found.stream().map(Goal::id).collect(Collectors.joining(", ")))));
         }
-        return found.isEmpty()
-                ? Result.failure(gone())
-                : show(player, found.get(0).id());
+        // A whole id also reaches a contract of a group that is not the selected one.
+        return show(player, found.isEmpty() ? wanted : found.get(0).id());
     }
 
     private String said(PlayerId player, Result<String> done) {

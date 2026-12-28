@@ -6,7 +6,7 @@ $K = "Kit.ui";
   SlotSize: 74,
   SlotIconSize: 64,
   SlotSpacing: 2,
-  SlotBackground: "Slot.png",
+  SlotBackground: "slot.png",
   DurabilityBar: "DurabilityBar.png",
   DurabilityBarBackground: "DurabilityBarBackground.png",
   DurabilityBarAnchor: (Bottom: 10, Left: 13, Width: 48, Height: 2),

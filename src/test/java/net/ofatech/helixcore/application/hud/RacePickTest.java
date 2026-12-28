@@ -199,4 +199,20 @@ class RacePickTest {
                 .contains(new RacePick.Done(
                         List.of("demo:human", "demo:elf"), Map.of("demo:ears", "long", "demo:eyes", "green")));
     }
+
+    @Test
+    void aResetPageOpenedAgainAsksAgain() {
+        var clock = java.time.Clock.fixed(java.time.Instant.EPOCH, java.time.ZoneOffset.UTC);
+        var twice = new net.ofatech.helixcore.application.Confirmations(clock);
+        PlayerId player = PlayerId.of(java.util.UUID.randomUUID());
+        RacePick closed = new RacePick(player, List.of(HUMAN, ELF)).resetting(twice);
+        closed.click("demo:human");
+        assertThat(closed.click(RacePick.CONFIRM)).isEmpty();
+
+        RacePick reopened = new RacePick(player, List.of(HUMAN, ELF)).resetting(twice);
+        reopened.click("demo:human");
+
+        assertThat(reopened.click(RacePick.CONFIRM)).isEmpty();
+        assertThat(reopened.click(RacePick.CONFIRM)).isPresent();
+    }
 }

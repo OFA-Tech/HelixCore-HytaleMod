@@ -12,7 +12,12 @@ work). Rows that exist only with ControlCore 0.30.0 are on that local branch. Th
 
 ## Fixed tonight
 
-Nothing yet.
+Each was seen to fail in a test first.
+
+- A race reset page closed and reopened within 30 seconds no longer counts the earlier press.
+- The three themed Accessories pages name the slot picture as the file is spelled (not seen in game).
+- A pack's `homes` that is not an object is reported; a refused `items` entry changes no slot.
+- `tracking().track` with a contract's id works for a group that is not the selected one.
 
 ## Row counts
 
