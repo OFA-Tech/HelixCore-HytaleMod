@@ -648,4 +648,20 @@ class ActionServiceTest {
         assertThat(given).containsExactly("demo:busy", "demo:gift", "demo:busy");
         assertThat(told).containsExactly("Offer.Busy given back");
     }
+
+    @Test
+    void aRegisteredReactionReachesTheMarks() {
+        List<net.ofatech.helixcore.domain.model.action.Reaction> taken = new java.util.ArrayList<>();
+        actions.onReaction(taken::add);
+        var steam = new net.ofatech.helixcore.domain.model.action.Reaction(
+                "demo:steam",
+                List.of("wet", "burning"),
+                0,
+                java.util.Optional.empty(),
+                List.of(new Action.Sound("hiss")));
+
+        actions.react(steam);
+
+        assertThat(taken).containsExactly(steam);
+    }
 }

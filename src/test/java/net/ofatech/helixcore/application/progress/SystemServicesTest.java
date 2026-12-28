@@ -815,4 +815,15 @@ class SystemServicesTest {
 
         assertThat(purse).containsEntry("gold", 70.0);
     }
+
+    @Test
+    void theShopListsItsOffersByIdOrder() {
+        ShopService shop = new ShopService(TestTables.fresh(), null, (player, actions) -> {}, (player, signal) -> {});
+        Offer late = new Offer("demo:b", "B", new Cost("gold", 1), List.of(new Action.GiveItem("B", 1)));
+        Offer early = new Offer("demo:a", "A", new Cost("gold", 1), List.of(new Action.GiveItem("A", 1)));
+        shop.register(late);
+        shop.register(early);
+
+        assertThat(shop.offers()).containsExactly(early, late);
+    }
 }

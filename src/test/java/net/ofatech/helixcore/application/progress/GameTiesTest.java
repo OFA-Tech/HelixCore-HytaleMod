@@ -102,4 +102,20 @@ class GameTiesTest {
         sky[0] = "Zone1_Sunny";
         assertThat(GeneTrigger.Condition.weather("rain").holds(ANA, facts)).isFalse();
     }
+
+    @Test
+    void everyFlagThatIsSetIsListed() {
+        FlagService flags = new FlagService(new FlagStore() {
+            @Override
+            public Set<String> load() {
+                return Set.of("boss-dead");
+            }
+
+            @Override
+            public void save(Set<String> all) {}
+        });
+        flags.set("age-two", true);
+
+        assertThat(flags.all()).containsExactly("age-two", "boss-dead");
+    }
 }

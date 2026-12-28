@@ -854,4 +854,35 @@ class CampTiesTest {
 
         assertThat(said(after.raid(DEE, camp.id()))).startsWith("This camp was raided lately");
     }
+
+    private Tribes facade(CampKinds kinds) {
+        return new Tribes(kinds, null, null, null, null, rules, null, ties);
+    }
+
+    @Test
+    void anotherModBuysAndRaidsThroughTheApi() {
+        Camp camp = raidable();
+        Tribes api = facade(new CampKinds());
+
+        assertThat(api.buyWood(ANA, camp.id())).isTrue();
+        assertThat(api.raid(DEE, camp.id())).isTrue();
+        assertThat(held(camp, OAK)).isEqualTo(105);
+    }
+
+    @Test
+    void theApiTellsAMemberOfTheNeighboursAndTakesAModsRule() {
+        Camp mine = camp(0);
+        camp(100);
+        Tribes api = facade(new CampKinds());
+        var rule = api.rule(new net.ofatech.helixcore.domain.model.tribe.CampRule() {
+            @Override
+            public boolean mayTie(Camp camp, String group, PlayerId player) {
+                return false;
+            }
+        });
+        assertThat(api.befriend(ANA, mine.id())).isFalse();
+        rule.close();
+        assertThat(api.befriend(ANA, mine.id())).isTrue();
+        assertThat(api.neighbours(ANA, mine.id())).hasSize(1);
+    }
 }

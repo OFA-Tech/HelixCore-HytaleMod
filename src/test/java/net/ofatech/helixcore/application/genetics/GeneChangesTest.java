@@ -347,4 +347,13 @@ class GeneChangesTest {
         seconds(601, ILL);
         assertThat(changed()).isTrue();
     }
+
+    @Test
+    void racesOfOneCharacterAreOneOrMore() {
+        assertThat(genetics.mixing()).isEqualTo(1);
+        genetics.mixing(3);
+        assertThat(genetics.mixing()).isEqualTo(3);
+        genetics.mixing(0);
+        assertThat(genetics.mixing()).isEqualTo(1);
+    }
 }

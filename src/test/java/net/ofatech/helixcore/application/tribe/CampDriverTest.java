@@ -41,6 +41,7 @@ import net.ofatech.helixcore.domain.model.tribe.HutDesign;
 import net.ofatech.helixcore.domain.model.tribe.Member;
 import net.ofatech.helixcore.domain.model.tribe.Piece;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
+import net.ofatech.helixcore.domain.model.tribe.TreeKind;
 import net.ofatech.helixcore.domain.model.tribe.TribeRank;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.model.world.Home;
@@ -2098,5 +2099,30 @@ class CampDriverTest {
                 .here(ADMIN, CENTRE.world(), CENTRE.x(), CENTRE.z())
                 .orElseThrow()
                 .body();
+    }
+
+    @Test
+    void anotherModGivesARaceItsLookAndHutsAndHearsOfChangesThroughTheApi() {
+        prefabs.put(HOUSE, BURROW);
+        CampNews news = new CampNews(store, Runnable::run, (message, error) -> logged.add(message));
+        Tribes api = new Tribes(kinds, news, null, null, null, null, looks, null);
+        List<Object> heard = new ArrayList<>();
+        api.onChange(heard::add);
+
+        api.registerLook("mymod:kobold", "Kobold", HOUSE, "kobolds.json");
+        assertThat(api.look("mymod:kobold")).isEqualTo(new net.ofatech.helixcore.api.TribesApi.Look("Kobold", HOUSE));
+
+        List<HutDesign> halls = List.of(new HutDesign(HOUSE, 0, 6));
+        api.registerHuts("mymod:kobold", halls, "kobolds.json");
+        assertThat(api.huts("mymod:kobold")).isEqualTo(halls);
+        api.registerHuts("mymod:gnome", 2, halls, "gnomes.json");
+        assertThat(api.huts("mymod:gnome")).isEqualTo(halls);
+
+        api.register("mymod:kobold", Ranks.standard(), TreeKind.standard());
+        api.replace("mymod:kobold", kobolds(), TreeKind.standard(), "mymod:kobold");
+        assertThat(api.ranks("mymod:kobold")).contains(kobolds());
+
+        assertThat(news.save(camp)).isTrue();
+        assertThat(heard).isNotEmpty();
     }
 }

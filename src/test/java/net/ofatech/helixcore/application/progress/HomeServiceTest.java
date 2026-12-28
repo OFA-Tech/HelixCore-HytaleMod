@@ -552,4 +552,14 @@ class HomeServiceTest {
                 new net.ofatech.helixcore.domain.model.world.HomeRules(rules.beds(), rules.doors(), 1, 1, 1, List.of());
         assertThat(one.walk(0, 0, 0, HomeServiceTest::house).closed()).isFalse();
     }
+
+    @Test
+    void aModsHouseRulesReplaceTheStandardOnes() {
+        HomeService homes = service();
+        HomeRules mine = new HomeRules(List.of("mymod:cot"), List.of("Door"), 12, 100, 1, List.of());
+
+        homes.rules(mine);
+
+        assertThat(homes.rules()).isSameAs(mine);
+    }
 }

@@ -843,6 +843,25 @@ class GearMoveRefusalTest {
         assertThat(individuals.find(rex).map(Individual::diedAt)).isNotNull();
     }
 
+    @Test
+    void gearIsGivenReadTakenAndCollectedThroughTheApi() {
+        summons.gearMoves(gear);
+        IndividualsApi api = summons;
+        UUID rex = pet();
+        world.carries(1);
+
+        assertThat(api.giveGear(ANA, rex).join().value()).isTrue();
+        assertThat(api.gear(rex).value()).containsExactly(GOLD);
+        assertThat(api.takeGear(ANA, rex, GOLD).join().value()).isTrue();
+        assertThat(api.gear(rex).value()).isEmpty();
+
+        assertThat(api.giveGear(ANA, rex).join().value()).isTrue();
+        assertThat(individuals.delete(rex)).isTrue();
+        assertThat(api.collectableGear(ANA)).containsExactly(rex);
+        assertThat(api.collectGear(ANA, rex).join().value()).isEqualTo(1);
+        assertThat(world.bag()).isEqualTo(1);
+    }
+
     /** A bag per player in the running game, able to pause a move at a crash point. */
     private static final class World implements ItemMover {
 

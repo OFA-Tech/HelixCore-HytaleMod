@@ -1150,4 +1150,14 @@ class FoundingTest {
         assertThat(answers).containsExactly(FoundingAnswer.KIND_GONE);
         assertThat(camps).isEmpty();
     }
+
+    @Test
+    void anotherModFoundsACampAndOpensNewLandThroughTheApi() {
+        kinds.register("mymod:kobold", Ranks.standard(), TreeKind.standard());
+        Tribes api = new Tribes(kinds, null, null, null, founding(), null, null, null);
+
+        assertThat(api.newLand("mymod:kobold", true)).isTrue();
+        assertThat(api.found("mymod:nobody", WORLD, 10, 10, answers::add)).isFalse();
+        assertThat(api.found("mymod:kobold", WORLD, 10, 10, answers::add)).isTrue();
+    }
 }
