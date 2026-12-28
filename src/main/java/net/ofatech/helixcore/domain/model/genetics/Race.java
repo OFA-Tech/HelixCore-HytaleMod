@@ -33,7 +33,7 @@ public record Race(String id, String name, Map<String, Locus> loci, String descr
                     "trork",
                     0,
                     List.of(
-                            new Contribution.Look("model", "Trork"),
+                            new Contribution.Look("model", "HelixCore_Trork"),
                             new Contribution.TraitBonus("helixcore:max-health", -13))));
 
     public static final Race TRORK = new Race(

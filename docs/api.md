@@ -138,7 +138,7 @@ A player has a registered energy only while a source gives `EnergyAccess`. A new
 - A `Species` is a set of tags. A character is the species matching the most of their tags, so hybrids need no
   special case. Nothing stores a species.
 - HelixCore registers its own races (`Race.SHIPPED`): `helixcore:human` with no genes, and `helixcore:trork`, whose one
-  gene gives the game's Trork body and 13 less health. A player of Human has a race and an
+  gene gives the game's Trork body with tusks (model `HelixCore_Trork`) and 13 less health. A player of Human has a race and an
   empty genome, so ask `of(player).unpicked()`, not the genome, to know whether a race was picked.
 - A `Race` is a preset for the starting DNA: each gene `Fixed`, `Rolled` from weights, or `Chosen` by the player: the race picker asks
   for each one after the race.

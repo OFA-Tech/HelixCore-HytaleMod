@@ -1,0 +1,15 @@
+{
+  "Parent": "Trork",
+  "DefaultAttachments": [
+    {
+      "Model": "NPC/Intelligent/Trork/Models/Attachments/Eyes/Eyes.blockymodel",
+      "Texture": "NPC/Intelligent/Trork/Models/Attachments/Eyes/Eyes_Textures/Orange.png"
+    },
+    {
+      "Model": "NPC/HelixCore/Trork/Tusks.blockymodel",
+      "Texture": "NPC/HelixCore/Trork/Tusks_Texture.png",
+      "GradientSet": "Colored_Cotton",
+      "GradientId": "Cream"
+    }
+  ]
+}

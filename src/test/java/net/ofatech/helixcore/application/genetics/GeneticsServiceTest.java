@@ -582,8 +582,21 @@ class GeneticsServiceTest {
 
         assertThat(genetics.pick(ANA, Race.TRORK.id())).isEqualTo("You are now of the race Trork.");
 
-        assertThat(powers.looks(ANA)).containsEntry("model", "Trork");
+        assertThat(powers.looks(ANA)).containsEntry("model", "HelixCore_Trork");
         assertThat(powers.trait(ANA, "helixcore:max-health")).isEqualTo(-13);
+    }
+
+    @Test
+    void theTrorkBodyShipsItsTusksColouredByDefault() throws java.io.IOException {
+        var body = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/resources/Server/Models/HelixCore/HelixCore_Trork.json"));
+        assertThat(body)
+                .contains("\"Parent\": \"Trork\"", "Eyes/Eyes.blockymodel")
+                .contains("\"GradientSet\": \"Colored_Cotton\"", "\"GradientId\": \"Cream\"");
+        var common = java.nio.file.Path.of("src/main/resources/Common/NPC/HelixCore/Trork");
+        assertThat(java.nio.file.Files.readString(common.resolve("Tusks.blockymodel")))
+                .contains("R-Fangs", "L-Fangs", "isPiece");
+        assertThat(common.resolve("Tusks_Texture.png")).isNotEmptyFile();
     }
 
     private void pickElf() {
