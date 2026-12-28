@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In Portuguese and Spanish, the key tag of an ability slot with no key now shows the slot number instead of a cut word.
 - Fixed: hovering a cell of the Skill wheel no longer locks the page while nothing has to change.
 - Fixed: an unusual error behind a button on a HelixCore page now closes the page, not leave it loading.
 - Any error while saving now counts as a failed save, not only a disk error: the screen says it is not being saved, the server log says so once until saving works again, the old file is left as it was, and naming or adopting tells the player that nothing was done.

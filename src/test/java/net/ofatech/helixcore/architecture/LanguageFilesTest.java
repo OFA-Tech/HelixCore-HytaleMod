@@ -109,6 +109,25 @@ class LanguageFilesTest {
         }
     }
 
+    // The HUD cuts a longer text to "...". "Slot 6" is what was seen to fit the key tag; the pill under a slot is
+    // about twice as wide as the tag, taken as 12 characters. Character counts stand in for widths.
+    @Test
+    void theSlotHudTextsFitTheirBoxes() throws IOException {
+        Map<String, Integer> room = Map.of(
+                "command.slot_name", 6,
+                "slots.empty", 12,
+                "slots.locked", 12,
+                "slots.charge", 12,
+                "wheel.on", 12);
+        for (String language : List.of("en-US", "pt-BR", "es-ES")) {
+            Map<String, String> texts = file(language);
+            room.forEach((key, most) -> assertThat(
+                            texts.get(key).replace("{slot}", "6").replace("{seconds}", "999"))
+                    .as("%s %s", language, key)
+                    .hasSizeLessThanOrEqualTo(most));
+        }
+    }
+
     @Test
     void everyKeyIsInAllThreeLanguagesAndTheEnglishMatchesTheCode() throws IOException {
         Map<String, String> used = used();
