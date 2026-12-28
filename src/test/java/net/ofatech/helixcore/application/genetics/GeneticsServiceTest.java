@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.TestTables;
@@ -603,6 +604,11 @@ class GeneticsServiceTest {
         genetics.pick(ANA, "demo:elf");
     }
 
+    private static String refusal(Result<BodyForm> result) {
+        assertThat(result.isFailure()).as("refused").isTrue();
+        return result.error().code();
+    }
+
     private void open() {
         genetics.opening("demo", 0, "demo:elf", player -> true);
     }
@@ -647,10 +653,10 @@ class GeneticsServiceTest {
     void theHumanFormNeedsARuleThatAllowsIt() {
         pickElf();
 
-        assertThat(genetics.switchForm(ANA, BodyForm.HUMAN).error().code()).isEqualTo("Appearance.NotOpened");
+        assertThat(refusal(genetics.switchForm(ANA, BodyForm.HUMAN))).isEqualTo("Appearance.NotOpened");
 
         Subscription rule = genetics.opening("demo", 0, "demo:elf", player -> false);
-        assertThat(genetics.switchForm(ANA, BodyForm.HUMAN).error().code()).isEqualTo("Appearance.NotOpened");
+        assertThat(refusal(genetics.switchForm(ANA, BodyForm.HUMAN))).isEqualTo("Appearance.NotOpened");
         rule.close();
 
         assertThat(genetics.form(ANA)).isEqualTo(BodyForm.TRUE);
@@ -664,7 +670,7 @@ class GeneticsServiceTest {
         genetics.switchForm(ANA, BodyForm.HUMAN);
 
         clock.advance(29_999);
-        assertThat(genetics.switchForm(ANA, BodyForm.TRUE).error().code()).isEqualTo("Appearance.TooSoon");
+        assertThat(refusal(genetics.switchForm(ANA, BodyForm.TRUE))).isEqualTo("Appearance.TooSoon");
         assertThat(genetics.form(ANA)).isEqualTo(BodyForm.HUMAN);
 
         clock.advance(1);
@@ -703,7 +709,7 @@ class GeneticsServiceTest {
         genetics.opening("demo", 0, Race.HUMAN.id(), player -> true);
         genetics.pick(ANA, Race.HUMAN.id());
 
-        assertThat(genetics.switchForm(ANA, BodyForm.HUMAN).error().code()).isEqualTo("Appearance.NoHumanForm");
+        assertThat(refusal(genetics.switchForm(ANA, BodyForm.HUMAN))).isEqualTo("Appearance.NoHumanForm");
     }
 
     @Test
