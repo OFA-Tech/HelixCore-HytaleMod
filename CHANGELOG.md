@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The game's own Trork villages are recorded as camps as their land loads, and listed with the other camps. The game
+  keeps owning and respawning their villagers: HelixCore adds nobody and builds, fells and plants nothing there. An
+  admin setting, "Native villages are camps", switches it off.
 - With ScienceCore 0.3.1 or newer, the air of a zone nobody listed takes ScienceCore's shares of the Earth's air;
   without it HelixCore uses the same shares.
 - A Trork can unlock a human-like form for one skill point in the new Heritage skill tree, and switch with

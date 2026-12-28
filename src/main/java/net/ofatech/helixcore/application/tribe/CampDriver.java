@@ -267,7 +267,7 @@ public final class CampDriver {
      */
     public synchronized void placed(BlockSpot at, String block) {
         for (Camp camp : camps.load()) {
-            if (camp.state() == Camp.State.REMOVING || !reaches(camp, at, block)) {
+            if (camp.state() == Camp.State.REMOVING || camp.village() || !reaches(camp, at, block)) {
                 continue;
             }
             Camp noted = camp.noted(at);

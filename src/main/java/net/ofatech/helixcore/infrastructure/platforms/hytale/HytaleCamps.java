@@ -1,12 +1,15 @@
 package net.ofatech.helixcore.infrastructure.platforms.hytale;
 
+import com.hypixel.hytale.component.AddReason;
 import com.hypixel.hytale.component.ArchetypeChunk;
 import com.hypixel.hytale.component.CommandBuffer;
 import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.component.RemoveReason;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.component.SystemGroup;
 import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.EntityEventSystem;
+import com.hypixel.hytale.component.system.RefSystem;
 import com.hypixel.hytale.component.system.tick.TickingSystem;
 import com.hypixel.hytale.server.core.asset.type.blocktype.config.BlockType;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
@@ -23,6 +26,7 @@ import com.hypixel.hytale.server.core.universe.Universe;
 import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.NPCPlugin;
+import com.hypixel.hytale.server.spawning.spawnmarkers.SpawnMarkerEntity;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -103,6 +107,52 @@ public final class HytaleCamps {
     /** A hit between two entities that did damage: their ids, and whether the one hurt is a player. */
     public interface Struck {
         void accept(UUID attacker, UUID hurt, boolean hurtPlayer);
+    }
+
+    /** Tells of every spawn marker that comes into a world, which is how the game's own villages are found. */
+    public static RefSystem<EntityStore> markers(
+            BiConsumer<String, BlockSpot> listener, BiConsumer<String, Throwable> errors) {
+        return new RefSystem<>() {
+            private final AtomicBoolean failed = new AtomicBoolean();
+
+            @Override
+            public Query<EntityStore> getQuery() {
+                return Query.and(SpawnMarkerEntity.getComponentType(), TransformComponent.getComponentType());
+            }
+
+            @Override
+            public void onEntityAdded(
+                    @Nonnull Ref<EntityStore> ref,
+                    @Nonnull AddReason reason,
+                    @Nonnull Store<EntityStore> store,
+                    @Nonnull CommandBuffer<EntityStore> commands) {
+                try {
+                    var marker = store.getComponent(ref, SpawnMarkerEntity.getComponentType());
+                    var at = store.getComponent(ref, TransformComponent.getComponentType());
+                    if (marker == null || at == null) {
+                        return;
+                    }
+                    listener.accept(
+                            marker.getSpawnMarkerId(),
+                            new BlockSpot(
+                                    store.getExternalData().getWorld().getName(),
+                                    (int) Math.floor(at.getPosition().x()),
+                                    (int) Math.floor(at.getPosition().y()),
+                                    (int) Math.floor(at.getPosition().z())));
+                } catch (RuntimeException | LinkageError e) {
+                    if (failed.compareAndSet(false, true)) {
+                        errors.accept("A village of the game could not be recorded", e);
+                    }
+                }
+            }
+
+            @Override
+            public void onEntityRemove(
+                    @Nonnull Ref<EntityStore> ref,
+                    @Nonnull RemoveReason reason,
+                    @Nonnull Store<EntityStore> store,
+                    @Nonnull CommandBuffer<EntityStore> commands) {}
+        };
     }
 
     public static DamageEventSystem struck(Struck listener, BiConsumer<String, Throwable> errors) {

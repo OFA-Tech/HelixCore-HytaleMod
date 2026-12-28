@@ -316,7 +316,7 @@ public final class Founding {
         if (spawns.stream().anyMatch(spawn -> near(spawn, here, now.spawnGap()))) {
             return Optional.of(FoundingAnswer.SPAWN);
         }
-        if (others.size() >= now.campLimit()) {
+        if (founded(others) >= now.campLimit()) {
             return Optional.of(FoundingAnswer.LIMIT);
         }
         if (others.stream()
@@ -510,7 +510,7 @@ public final class Founding {
             later.remove(key);
         }
         if (spawns.stream().anyMatch(spawn -> near(spawn, waiting, now.spawnGap()))
-                || others.size() >= now.campLimit()
+                || founded(others) >= now.campLimit()
                 || others.stream()
                         .anyMatch(camp ->
                                 camp.centre().world().equals(world) && near(camp.centre(), waiting, now.apart()))) {
@@ -645,5 +645,9 @@ public final class Founding {
         long x = at.x() - waiting.x();
         long z = at.z() - waiting.z();
         return x * x + z * z < (long) blocks * blocks;
+    }
+    // The game's villages are not camps HelixCore raised, so they leave the limit alone.
+    private static long founded(List<Camp> camps) {
+        return camps.stream().filter(camp -> !camp.village()).count();
     }
 }

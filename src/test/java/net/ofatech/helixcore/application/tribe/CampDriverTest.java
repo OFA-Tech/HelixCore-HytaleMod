@@ -1083,6 +1083,20 @@ class CampDriverTest {
     }
 
     @Test
+    void aVillageOfTheGameIsNeverTendedNotedOrShownAsACamp() {
+        Camp village = Camp.founded(camp.id(), Camp.VILLAGE, "trork", CENTRE);
+        files.put(village.id(), village);
+
+        driver.tick("default", TICK, any -> true, 16);
+        driver.placed(Hut.middle(CENTRE, 0, 5), "Wood_Softwood_Planks");
+        driver.placed(Hut.middle(CENTRE, 0, 5), "Plant_Sapling_Oak");
+
+        assertThat(files.get(village.id())).isEqualTo(village);
+        assertThat(embodied).isEmpty();
+        assertThat(commands().at("default", CENTRE.x(), CENTRE.z())).isEmpty();
+    }
+
+    @Test
     void whatAPlayerPlacesOnAPlotIsWrittenDownAndASaplingAnywhereInReach() {
         files.put(camp.id(), camp);
         BlockSpot onPlot = Hut.middle(CENTRE, 0, 5);

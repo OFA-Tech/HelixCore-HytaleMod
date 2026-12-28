@@ -7,6 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TreeKind;
 
@@ -44,6 +45,7 @@ public final class CampKinds {
     public Subscription register(String id, Ranks ranks, List<TreeKind> trees, String race) {
         Guard.notNull(id, "id");
         Guard.notNull(ranks, "ranks");
+        notReserved(id);
         Kind kind = new Kind(ranks, List.copyOf(trees), race);
         if (kinds.putIfAbsent(id, kind) != null) {
             throw new IllegalArgumentException("a kind of camp with the id " + id + " exists already");
@@ -62,9 +64,16 @@ public final class CampKinds {
         if (id.equals(TRORK)) {
             throw new IllegalArgumentException("the built-in kind of camp cannot be replaced");
         }
+        notReserved(id);
         Kind kind = new Kind(ranks, List.copyOf(trees), race);
         kinds.put(id, kind);
         return () -> kinds.remove(id, kind);
+    }
+
+    private static void notReserved(String id) {
+        if (id.equals(Camp.VILLAGE)) {
+            throw new IllegalArgumentException("the id " + id + " is for the villages of the game");
+        }
     }
 
     public boolean newLand(String id, boolean found) {

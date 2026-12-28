@@ -391,6 +391,8 @@ public final class Main extends JavaPlugin {
                 rules,
                 errors);
         getEntityStoreRegistry().registerSystem(HytaleCamps.struck(driver::struck, errors));
+        var villages = new net.ofatech.helixcore.application.tribe.Villages(camps, rules, rules::villages);
+        getEntityStoreRegistry().registerSystem(HytaleCamps.markers(villages::marker, errors));
         var campWar = new net.ofatech.helixcore.application.tribe.CampWar(
                 camps, kinds, summons, groupsAtStop::atWarWith, rules::warriorsFight, rules, mods, driver::attackers);
         getEntityStoreRegistry()

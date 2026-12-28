@@ -46,6 +46,13 @@ class TribeSettingsTest {
     }
 
     @Test
+    void theGamesVillagesAreCampsUntilAnAdminSwitchesThatOff() {
+        assertThat(settings.villages()).isTrue();
+        values.put("helixcore:tribes-native-villages", false);
+        assertThat(settings.villages()).isFalse();
+    }
+
+    @Test
     void townsAreOnUntilAnAdminSwitchesThemOff() {
         assertThat(settings.towns()).isTrue();
         values.put("helixcore:tribes-towns", false);

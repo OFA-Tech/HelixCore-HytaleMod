@@ -650,7 +650,7 @@ the server dies, can keep one half of a recent purchase or journey, such as the 
 
 ## Camps of creatures (`api.tribes()`)
 
-A camp is a group of creatures that gathers wood and builds huts. New land raises the built-in `trork` kind, and also the kinds that ask with `newLand(kind, true)`. A mod can register a kind of its own, with its ranks and the trees its camps may cut, ask for a camp, and stop, start, rank or remove camps. A camp whose kind is not registered lies dormant and is kept. `replace` changes a kind of your own in one step; closing it and registering again would leave its camps without it for a moment.
+A camp is a group of creatures that gathers wood and builds huts. A camp of kind `helixcore:village` is a village of the game's own: it has no members, is never tended, and its id of kind cannot be registered. New land raises the built-in `trork` kind, and also the kinds that ask with `newLand(kind, true)`. A mod can register a kind of its own, with its ranks and the trees its camps may cut, ask for a camp, and stop, start, rank or remove camps. A camp whose kind is not registered lies dormant and is kept. `replace` changes a kind of your own in one step; closing it and registering again would leave its camps without it for a moment.
 
 ```java
 TribeRank digger = new TribeRank(

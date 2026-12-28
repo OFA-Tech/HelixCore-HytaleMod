@@ -17,6 +17,7 @@ public final class TribeSettings implements Supplier<TribeRules> {
 
     private final Setting<Boolean> progress;
     private final Setting<Boolean> newCamps;
+    private final Setting<Boolean> villages;
     private final Setting<List<String>> worlds;
     private final Setting<Integer> campLimit;
     private final Setting<Integer> memberLimit;
@@ -51,6 +52,15 @@ public final class TribeSettings implements Supplier<TribeRules> {
                 DEFAULT.newCamps(),
                 Text.key("helixcore.tribe.settings.new_camps", "New camps in new land"),
                 Text.key("helixcore.tribe.settings.new_camps.about", "Camps appear in land generated from now on."));
+        villages = register(
+                settings,
+                "tribes-native-villages",
+                SettingType.bool(),
+                true,
+                Text.key("helixcore.tribe.settings.villages", "Native villages are camps"),
+                Text.key(
+                        "helixcore.tribe.settings.villages.about",
+                        "The game's Trork villages are listed as camps. The game keeps their villagers."));
         worlds = register(
                 settings,
                 "tribes-worlds",
@@ -188,6 +198,10 @@ public final class TribeSettings implements Supplier<TribeRules> {
 
     public boolean warriorsFight() {
         return war.get();
+    }
+
+    public boolean villages() {
+        return villages.get();
     }
 
     @Override

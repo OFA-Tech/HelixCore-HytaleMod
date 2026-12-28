@@ -66,7 +66,7 @@ public final class CampCommands {
     Optional<Camp> at(String world, double x, double z) {
         return camps.load().stream()
                 .filter(camp -> camp.state() == Camp.State.RUNNING || camp.state() == Camp.State.STOPPED)
-                .filter(camp -> stands(camp, world, x, z))
+                .filter(camp -> !camp.village() && stands(camp, world, x, z))
                 .findFirst();
     }
 
@@ -277,15 +277,18 @@ public final class CampCommands {
                 .toList();
         String line = say(
                 by,
-                Text.key("helixcore.tribe.line", "in {world}: {state}. {members}")
-                        .with(
-                                "world", camp.centre().world(),
-                                "state", say(by, state),
-                                "members",
-                                        IntStream.range(0, seats.size())
-                                                .mapToObj(m -> (m + 1) + " "
-                                                        + seats.get(m).rank())
-                                                .collect(Collectors.joining(", "))));
+                camp.village()
+                        ? Text.key("helixcore.tribe.line_village", "in {world}: a village of the game.")
+                                .with("world", camp.centre().world())
+                        : Text.key("helixcore.tribe.line", "in {world}: {state}. {members}")
+                                .with(
+                                        "world", camp.centre().world(),
+                                        "state", say(by, state),
+                                        "members",
+                                                IntStream.range(0, seats.size())
+                                                        .mapToObj(m -> (m + 1) + " "
+                                                                + seats.get(m).rank())
+                                                        .collect(Collectors.joining(", "))));
         return new Row(
                 camp.id(),
                 camp.state(),

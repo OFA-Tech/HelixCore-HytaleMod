@@ -817,6 +817,14 @@ class FoundingTest {
     }
 
     @Test
+    void theGamesVillagesDoNotCountTowardTheCampLimit() {
+        camps.add(Camp.founded(UUID.randomUUID(), Camp.VILLAGE, "trork", new BlockSpot(WORLD, 5000, 70, 5000)));
+        rules = rules.withCampLimit(1);
+
+        assertThat(asked(10)).isNotEqualTo(FoundingAnswer.LIMIT);
+    }
+
+    @Test
     void anAdminFoundsOnOldLandWithAirOnlyEvenWithNewCampsOff() {
         rules = rules.withNewCamps(false);
         wild.add(new Plant(new BlockSpot(WORLD, 1, 70, 1), "Plant_Grass"));

@@ -83,6 +83,9 @@ public record Camp(
         }
     }
 
+    /** The kind of a village of the game's own; no mod may register it, so nobody tends one. */
+    public static final String VILLAGE = "helixcore:village";
+
     public static final int STORE_KINDS = 16;
     public static final int STORE_EACH = 1000;
     public static final int MOST_PLACED = 500;
@@ -268,6 +271,10 @@ public record Camp(
         return new Camp(
                 id, kind, race, centre, state, members, store, debts, recent, plants, huts, cleared, placed, lost, rest,
                 work, growth, next);
+    }
+
+    public boolean village() {
+        return VILLAGE.equals(kind);
     }
 
     public Optional<Hut> building() {

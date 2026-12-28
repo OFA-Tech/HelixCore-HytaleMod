@@ -378,3 +378,4 @@ Switch on "Camp warriors fight in group wars" (off by default). One group befrie
 - Tribes: with a second group at war with the tied one, its player standing in the camp reads the war line, with the time left during the warning.
 - Tribes: the camp card with four neighbours and a stance line is not clipped.
 - Tribes: with the group at its creature limit, befriending is refused; a befriended camp with the group full gets no birth and no wild joiner, and adopting one more creature into the group is refused.
+- Tribes: walk to a Trork village of the game in land made before this version. `/hx tribe list` (or the camps screen) shows one village there, once, also after leaving, coming back and restarting. Its Trorks stay as many as before, nothing is built or felled, standing in it shows no camp card, and a lone Trork post or a Feran village adds nothing.
