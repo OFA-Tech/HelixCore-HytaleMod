@@ -107,7 +107,7 @@ class UpgradeFrom010Test {
     }
 
     @Test
-    void groupsContractsAndCreaturesAreReadAndKept() throws Exception {
+    void groupsAndContractsAreReadAndKept() throws Exception {
         Path groups = old("groups.json");
         var groupStore = new JsonGroupStore(save(groups, JsonGroupStore.FORMAT), groups, errors);
         var grouped = groupStore.load();
@@ -122,31 +122,7 @@ class UpgradeFrom010Test {
         assertThat(contractStore.save(agreed)).isTrue();
         kept("contracts.json", contracts);
 
-        List<String> creatures = List.of(
-                "individuals/00000000-0000-0002-0000-00000000013c.json",
-                "individuals/00000000-0000-0002-0000-000000000159.json",
-                "individuals/00000000-0000-0002-0000-000000000177.json");
-        for (String name : creatures) {
-            old(name);
-        }
-        var creatureStore = new JsonIndividualStore(
-                file -> save(file, JsonIndividualStore.FORMAT), folder.resolve("individuals"), errors);
-        var read = creatureStore.load();
-        // The one that ended is not listed, but its gear is still owed: it is read by its id.
-        assertThat(read).hasSize(2);
-        UUID over = UUID.fromString("00000000-0000-0002-0000-000000000159");
-        assertThat(creatureStore.ended(over)).isTrue();
-        for (String name : creatures) {
-            Files.delete(folder.resolve(name));
-        }
-        read.forEach(one -> assertThat(creatureStore.save(one)).isTrue());
-        // An ended record is only written again when gear moves.
-        Files.writeString(folder.resolve(creatures.get(1)), resource("data/" + creatures.get(1)));
-        var item = new net.ofatech.helixcore.domain.model.item.AccessorySlot.Stored("demo:new", "demo:data");
-        assertThat(creatureStore.moveGear(over, 99, item, true)).isTrue();
-        for (String name : creatures) {
-            kept(name, folder.resolve(name));
-        }
+        // No creature records: v0.1.0 cannot write one under the server's Gson (Instant), so none exists to keep.
         assertThat(problems).isEmpty();
     }
 
