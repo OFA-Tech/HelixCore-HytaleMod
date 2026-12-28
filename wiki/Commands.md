@@ -4,7 +4,7 @@ Every command starts with `/hx-`. Words after a command are required. Ids are wr
 `mymod:fireball`. A test in the repository fails if a command is missing from this page.
 
 You do not have to type any of them: the hub's **Actions** tab (open the hub with Alt+H) runs every command from
-lists and text fields. Commands stay for the console.
+lists and text fields. You can still type them in chat; none of them runs from the server console.
 
 ## For everyone
 
@@ -194,7 +194,7 @@ An adopted creature can change owner; a named summon cannot.
 | Command | What it does |
 |---|---|
 | `/hx-named-give <name> <player>` | Offers it to a player. The first use asks; use it again within 30 seconds to make the offer |
-| `/hx-named-give-group <name> <group>` | Offers it to a group you are in. **It cannot be taken back**. When two of your groups share the name, use the group's id |
+| `/hx-named-give-group <name> <group>` | Offers it to a group you are in. The first use asks; use it again within 30 seconds. **It cannot be taken back**. When two of your groups share the name, use the group's id |
 | `/hx-named-accept <player>` | Accepts what that player offers you, or your group |
 
 An offer waits 60 seconds, and you have one open at a time. A creature offered to a group is accepted by its leader or a rank

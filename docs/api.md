@@ -432,7 +432,7 @@ boolean rides = api.individuals().mayRide(player, entity);
 var leaveIt = api.individuals().keeps(entity);
 ```
 
-Creature gear: `gear(id)` lists what a living record keeps (it asks no permission, as `find` does; show it only
+Creature gear: `gear(id)` lists what a record keeps until it ends, also after a death (it asks no permission, as `find` does; show it only
 to who may act on the creature). `giveGear(player, id)`, `takeGear(player, id, item)` and `collectGear(player, id)`
 check the player, wait for the player's world, and answer `false` or `0` when nothing moved. `collectableGear(player)`
 is the ended records whose items that player may collect. Giving is refused with `Gear.GearOff` while the
@@ -487,7 +487,7 @@ as a group's permissions for the acting player. Calls also do not ask twice, as 
 | `afflict`, `cure` | admin | `afflictions()` |
 | `weapon-xp` | admin | `weapons().grow` |
 | `refresh` | admin | `abilities().refresh` |
-| `theme` | admin | `theme`, which only sets the fallback for HelixCore's own pages |
+| `theme` | admin | `theme`, which only sets the fallback for HelixCore's own screens and pages |
 | `creatures-forget` | admin | `memory().forget` |
 | `bestiary-grant`, `bestiary-reset` | admin | `bestiary()` `mark`, `reset` |
 | `fit`, `summon-give` | admin | `items().fit`, `summons().give` |
