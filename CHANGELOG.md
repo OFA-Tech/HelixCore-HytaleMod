@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Mod Hub's Forms page has a search box once you have learned more than twelve forms.
 - Fixed: on a real server no creature record could be saved or read, so camps stayed half-founded and named or
   adopted creatures were not kept. A camp left half-founded is finished at the next start.
 - Repeating quests changed, **also for routines with `every` that packs already use**: a quest finished but not

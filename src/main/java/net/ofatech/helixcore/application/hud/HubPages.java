@@ -3,6 +3,10 @@ package net.ofatech.helixcore.application.hud;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -112,7 +116,7 @@ public final class HubPages {
                                 "shape|",
                                 "stronger",
                                 "weaker"),
-                        of("helixcore:forms", Text.key("helixcore.hub.tab_forms", "Forms"), player -> forms),
+                        searching(player -> forms),
                         pressing("helixcore:info", Text.key("helixcore.hub.tab_info", "Info card"), info, open),
                         saving(
                                 pressing(
@@ -131,6 +135,50 @@ public final class HubPages {
                 .stream()
                 .map(page -> warned(page, keeps))
                 .toList();
+    }
+
+    /** The learned forms; above twelve a box keeps those whose name holds what was typed. */
+    static HubPage searching(Function<PlayerId, Tab> forms) {
+        Map<PlayerId, String> wanted = new ConcurrentHashMap<>();
+        return HubPage.of("helixcore:forms", Text.key("helixcore.hub.tab_forms", "Forms"), player -> {
+                    Page page = forms.apply(player).page(player);
+                    if (page.cards().size() <= 12) {
+                        return HubPageView.of(page, player, false);
+                    }
+                    String typed = wanted.getOrDefault(player, "");
+                    String text = typed.toLowerCase(Locale.ROOT);
+                    List<HubSession.Card> kept = page.cards().stream()
+                            .filter(card ->
+                                    card.title().toLowerCase(Locale.ROOT).contains(text))
+                            .toList();
+                    List<HubElement> content = new ArrayList<>(HubPageView.of(
+                            new Page(
+                                    page.title(),
+                                    page.subtitle(),
+                                    page.numeral(),
+                                    page.numeralLabel(),
+                                    page.bars(),
+                                    kept),
+                            player,
+                            false));
+                    Text search = Text.key("helixcore.hub.search", "Search");
+                    HubElement field = new HubElement.Field("search", search, typed, 32, Optional.of(search));
+                    if (kept.isEmpty()) {
+                        content.removeIf(element -> element instanceof HubElement.Empty);
+                        content.add(field);
+                        content.add(HubElement.Paragraph.of(
+                                "no-match", Text.key("helixcore.hub.no_match", "No form matches your search.")));
+                    } else {
+                        content.add(content.size() - 1, field);
+                    }
+                    return content;
+                })
+                .onClick(click -> {
+                    if (click.elementId().equals("search")) {
+                        wanted.put(click.player(), click.value().orElse("").strip());
+                    }
+                    return HubReply.none();
+                });
     }
 
     /** Pages whose buttons answer at once. A dangerous one is pressed twice, which ControlCore asks for. */

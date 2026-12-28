@@ -9,6 +9,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.PlayerId;
+import net.ofatech.controlcore.domain.model.hub.HubPage;
 import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.api.ActionsApi;
 import net.ofatech.helixcore.api.PowersApi;
@@ -162,6 +163,70 @@ class FormsTabTest {
         assertThat(cards().get(0).body())
                 .endsWith(abilities.locked(ANA, "demo:wolf-call").orElseThrow())
                 .doesNotEndWith("Ready");
+    }
+
+    private HubPage hubPage() {
+        return HubPages.searching(player -> tab);
+    }
+
+    private List<net.ofatech.controlcore.domain.model.hub.HubElement> drawn() {
+        return hubPage().content().apply(ANA);
+    }
+
+    private void search(HubPage page, String text) {
+        page.onClick()
+                .apply(new net.ofatech.controlcore.domain.model.hub.HubClick(
+                        ANA, "helixcore:forms", "search", java.util.Optional.of(text)));
+    }
+
+    private void learnMany(int count) {
+        for (int i = 1; i <= count; i++) {
+            learn(Form.of("demo:form" + i, "Form " + i, List.of()), Duration.ZERO);
+        }
+    }
+
+    @Test
+    void theSearchBoxShowsOnlyAboveTwelveForms() {
+        learnMany(12);
+        assertThat(drawn()).noneMatch(e -> e instanceof net.ofatech.controlcore.domain.model.hub.HubElement.Field);
+
+        learn(Form.of("demo:wolf", "Wolf", List.of()), Duration.ZERO);
+
+        assertThat(drawn())
+                .filteredOn(e -> e instanceof net.ofatech.controlcore.domain.model.hub.HubElement.Field)
+                .hasSize(1);
+        assertThat(drawn().getLast()).isInstanceOf(net.ofatech.controlcore.domain.model.hub.HubElement.CardGrid.class);
+    }
+
+    private List<String> shown(HubPage page) {
+        return page.content().apply(ANA).stream()
+                .filter(e -> e instanceof net.ofatech.controlcore.domain.model.hub.HubElement.CardGrid)
+                .flatMap(e -> ((net.ofatech.controlcore.domain.model.hub.HubElement.CardGrid) e).cards().stream())
+                .map(card -> card.title().fallbackText())
+                .toList();
+    }
+
+    @Test
+    void aSearchKeepsTheFormsWhoseNameHoldsTheTextAndTheBoxStays() {
+        HubPage page = hubPage();
+        learnMany(12);
+        learn(Form.of("demo:wolf", "Wolf", List.of()), Duration.ZERO);
+
+        search(page, "  wOL ");
+
+        assertThat(shown(page)).containsExactly("Wolf");
+        assertThat(page.content().apply(ANA))
+                .anyMatch(e -> e instanceof net.ofatech.controlcore.domain.model.hub.HubElement.Field);
+
+        search(page, "zzz");
+        assertThat(shown(page)).isEmpty();
+        assertThat(page.content().apply(ANA))
+                .extracting(net.ofatech.controlcore.domain.model.hub.HubElement::id)
+                .contains("search", "no-match")
+                .doesNotContain("empty");
+
+        search(page, "");
+        assertThat(shown(page)).hasSize(13);
     }
 
     @Test
