@@ -18,6 +18,7 @@ import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.genetics.GeneSickness;
 import net.ofatech.helixcore.application.need.NeedService;
+import net.ofatech.helixcore.domain.model.need.Air;
 import net.ofatech.helixcore.domain.model.need.Stronger;
 import net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus;
 import net.ofatech.sciencecore.api.RadiationGuard;
@@ -25,6 +26,7 @@ import net.ofatech.sciencecore.api.RadiationRating;
 import net.ofatech.sciencecore.api.ScienceCoreApi;
 import net.ofatech.sciencecore.api.ScienceCoreEvents;
 import net.ofatech.sciencecore.domain.event.Subscription;
+import net.ofatech.sciencecore.domain.science.Gas;
 import org.junit.jupiter.api.Test;
 
 class ScienceCoreLinkTest {
@@ -39,6 +41,8 @@ class ScienceCoreLinkTest {
     private final Map<String, Double> traits = new HashMap<>();
     private final List<Object> sets = new ArrayList<>();
     private final Map<Class<?>, Object> offered = new HashMap<>();
+    private final List<Runnable> stops = new ArrayList<>();
+    private final List<Air> given = new ArrayList<>();
 
     private final PowersApi powers = fake(PowersApi.class, (name, args) -> switch (name) {
         case "traits" -> Map.copyOf(traits);
@@ -81,7 +85,9 @@ class ScienceCoreLinkTest {
         }
 
         @Override
-        public void onStop(Runnable cleanup) {}
+        public void onStop(Runnable cleanup) {
+            stops.add(cleanup);
+        }
     };
 
     private static <T> T fake(Class<T> type, java.util.function.BiFunction<String, Object[], Object> answer) {
@@ -91,9 +97,34 @@ class ScienceCoreLinkTest {
                 (proxy, method, args) -> answer.apply(method.getName(), args)));
     }
 
+    @Test
+    void theAirOfAnUnlistedZoneTakesScienceCoresSharesUntilTheLinkStops() {
+        ScienceCoreLink.start(context, needs, groups, science(), given::add, new GeneSickness(null));
+        assertThat(given)
+                .containsExactly(new Air(Map.of(
+                        "nitrogen", Gas.EARTH_AIR.get("N2"),
+                        "oxygen", Gas.EARTH_AIR.get("O2"),
+                        "argon", Gas.EARTH_AIR.get("Ar"),
+                        "carbon-dioxide", Gas.EARTH_AIR.get("CO2"))));
+        assertThat(Air.EARTH).as("the fallback uses the same shares").isEqualTo(given.get(0));
+
+        stops.forEach(Runnable::run);
+        assertThat(given).last().isEqualTo(Air.EARTH);
+    }
+
+    @Test
+    void aScienceCoreWithoutTheEarthsAirKeepsTheBuiltInShares() {
+        ScienceCoreLink.earthAir(
+                () -> {
+                    throw new NoSuchFieldError("EARTH_AIR");
+                },
+                given::add);
+        assertThat(given).isEmpty();
+    }
+
     private Optional<Double> factor(String kind) {
         if (offered.isEmpty()) {
-            ScienceCoreLink.start(context, needs, groups, science(), new GeneSickness(null));
+            ScienceCoreLink.start(context, needs, groups, science(), needs::earth, new GeneSickness(null));
         }
         return ((RadiationRating) offered.get(RadiationRating.class))
                 .factor(net.ofatech.sciencecore.domain.model.PlayerId.of(ANA), kind);
@@ -181,7 +212,7 @@ class ScienceCoreLinkTest {
 
     @Test
     void theGuardRefusesOnlyWhereGroupsProtectTheVictimFromTheOwner() {
-        ScienceCoreLink.start(context, needs, groups, science(), new GeneSickness(null));
+        ScienceCoreLink.start(context, needs, groups, science(), needs::earth, new GeneSickness(null));
         var guard = (RadiationGuard) offered.get(RadiationGuard.class);
         var ana = net.ofatech.sciencecore.domain.model.PlayerId.of(ANA);
         var bo = net.ofatech.sciencecore.domain.model.PlayerId.of(BO);

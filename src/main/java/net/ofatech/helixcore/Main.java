@@ -1767,7 +1767,7 @@ public final class Main extends JavaPlugin {
                         link -> {
                             try {
                                 net.ofatech.helixcore.infrastructure.platforms.sciencecore.ScienceCoreLink.start(
-                                        link, needs, groups, geneSickness);
+                                        link, needs, groups, needs::earth, geneSickness);
                             } catch (LinkageError e) {
                                 getLogger()
                                         .at(Level.WARNING)

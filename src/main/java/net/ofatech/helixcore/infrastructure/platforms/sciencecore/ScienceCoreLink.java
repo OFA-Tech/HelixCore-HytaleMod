@@ -1,12 +1,16 @@
 package net.ofatech.helixcore.infrastructure.platforms.sciencecore;
 
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.ofatech.controlcore.api.LinkContext;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.GroupsApi;
 import net.ofatech.helixcore.api.NeedsApi;
 import net.ofatech.helixcore.application.genetics.GeneChanges;
 import net.ofatech.helixcore.application.genetics.GeneSickness;
+import net.ofatech.helixcore.domain.model.need.Air;
 import net.ofatech.helixcore.domain.model.need.Rating;
 import net.ofatech.sciencecore.api.RadiationGuard;
 import net.ofatech.sciencecore.api.RadiationNote;
@@ -16,6 +20,7 @@ import net.ofatech.sciencecore.domain.event.RadiationCleared;
 import net.ofatech.sciencecore.domain.event.RadiationTreated;
 import net.ofatech.sciencecore.domain.model.radiation.Dose;
 import net.ofatech.sciencecore.domain.model.radiation.Stage;
+import net.ofatech.sciencecore.domain.science.Gas;
 
 /** What HelixCore tells ScienceCore. The only class that names its types: touch it only from the link's start. */
 public final class ScienceCoreLink {
@@ -27,11 +32,18 @@ public final class ScienceCoreLink {
 
     private ScienceCoreLink() {}
 
-    public static void start(LinkContext link, NeedsApi needs, GroupsApi groups, GeneSickness genes) {
-        start(link, needs, groups, ScienceCoreApi.get(), genes);
+    public static void start(
+            LinkContext link, NeedsApi needs, GroupsApi groups, Consumer<Air> earth, GeneSickness genes) {
+        start(link, needs, groups, ScienceCoreApi.get(), earth, genes);
     }
 
-    static void start(LinkContext link, NeedsApi needs, GroupsApi groups, ScienceCoreApi science, GeneSickness genes) {
+    static void start(
+            LinkContext link,
+            NeedsApi needs,
+            GroupsApi groups,
+            ScienceCoreApi science,
+            Consumer<Air> earth,
+            GeneSickness genes) {
         link.offer(RadiationRating.class, 0, (player, kind) -> factor(needs, PlayerId.of(player.value()), kind));
         link.offer(
                 RadiationGuard.class,
@@ -40,6 +52,22 @@ public final class ScienceCoreLink {
                                 from -> !groups.protectedFrom(PlayerId.of(from.value()), PlayerId.of(victim.value())))
                         .orElse(true));
         genes(link, science, genes);
+        link.onStop(() -> earth.accept(Air.EARTH));
+        earthAir(() -> Gas.EARTH_AIR, earth);
+    }
+
+    // Gas.EARTH_AIR is new in ScienceCore 0.3.1; an older one keeps the built-in shares, which are the same.
+    static void earthAir(Supplier<Map<String, Double>> shares, Consumer<Air> earth) {
+        try {
+            Map<String, Double> air = shares.get();
+            earth.accept(new Air(Map.of(
+                    "nitrogen", air.get("N2"),
+                    "oxygen", air.get("O2"),
+                    "argon", air.get("Ar"),
+                    "carbon-dioxide", air.get("CO2"))));
+        } catch (LinkageError e) {
+            // Nothing to tell anybody: the air does not change.
+        }
     }
 
     private static void genes(LinkContext link, ScienceCoreApi science, GeneSickness genes) {

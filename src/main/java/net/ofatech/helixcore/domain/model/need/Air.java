@@ -9,9 +9,9 @@ import java.util.Map;
  */
 public record Air(Map<String, Double> gases) {
 
-    /** The air of an Earth-like world. */
+    /** The air of an Earth-like world: ScienceCore's shares of the Earth's dry air, built in for when it is absent. */
     public static final Air EARTH =
-            new Air(Map.of("nitrogen", 0.78, "oxygen", 0.21, "argon", 0.0093, "carbon-dioxide", 0.0004));
+            new Air(Map.of("nitrogen", 0.7808, "oxygen", 0.2095, "argon", 0.00934, "carbon-dioxide", 0.00042));
 
     /** Nothing to breathe: under water, or in a vacuum. */
     public static final Air NONE = new Air(Map.of());

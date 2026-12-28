@@ -250,6 +250,18 @@ class NeedServiceTest {
     }
 
     @Test
+    void aZoneNobodyListedHasTheAirItWasGivenForTheEarth() {
+        needs.register(new Breath("needs-oxygen", "oxygen", 0.16, 0.5, "You cannot breathe here."));
+        needs.load(HUMAN);
+        needs.earth(new Air(Map.of("oxygen", 0.1)));
+
+        needs.tick();
+        needs.tick();
+
+        assertThat(needs.choking(HUMAN)).isTrue();
+    }
+
+    @Test
     void aBodyChokesWhereTheAirDoesNotFitItAndOnlyIfItBreathes() {
         needs.register(new Breath("needs-oxygen", "oxygen", 0.16, 0.5, "You cannot breathe here."));
         needs.air(7, new Air(Map.of("carbon-dioxide", 0.95, "nitrogen", 0.03)));

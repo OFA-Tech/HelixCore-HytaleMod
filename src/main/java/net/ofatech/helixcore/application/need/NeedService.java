@@ -49,6 +49,7 @@ public final class NeedService implements NeedsApi {
     private final Warnings warnings;
     private final Entries<Need> needs;
     private final Map<Integer, Air> zoneAir = new ConcurrentHashMap<>();
+    private volatile Air earth = Air.EARTH;
     private final Set<PlayerId> online = ConcurrentHashMap.newKeySet();
     // "player|energy" of every meter that is empty now, so the warning and the penalties are given once.
     private final Set<String> empty = ConcurrentHashMap.newKeySet();
@@ -209,6 +210,11 @@ public final class NeedService implements NeedsApi {
         zoneAir.put(zone, air);
     }
 
+    /** @param air the air of every zone nobody listed */
+    public void earth(Air air) {
+        earth = air;
+    }
+
     /** Starts counting a player who joined. */
     public void load(PlayerId player) {
         online.add(player);
@@ -302,7 +308,7 @@ public final class NeedService implements NeedsApi {
         if (breaths.isEmpty()) {
             return;
         }
-        Air air = zoneAir.getOrDefault(facts.zone(player), Air.EARTH);
+        Air air = zoneAir.getOrDefault(facts.zone(player), earth);
         Breath failed = breaths.values().stream()
                 .filter(breath -> powers.trait(player, breath.id()) > 0 && !breath.fits(air))
                 .findFirst()

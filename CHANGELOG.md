@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- With ScienceCore 0.3.1 or newer, the air of a zone nobody listed takes ScienceCore's shares of the Earth's air;
+  without it HelixCore uses the same shares.
 - A Trork can unlock a human-like form for one skill point in the new Heritage skill tree, and switch with
   `/hx-human`. Switching waits 30 seconds between uses. If a respec takes the unlock back, you return to your
   true form.

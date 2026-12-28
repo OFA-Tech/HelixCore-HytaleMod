@@ -45,8 +45,9 @@ Breathing is not a meter of HelixCore's: it is the game's own breath, the bar a 
 only answers the game's question "can this player breathe here?". Where the answer is no, the game drains that
 bar and then drowns the player, exactly as it does under water; where it is yes again, the bar refills.
 
-Air is a mix of gases, each a share from 0 to 1. `Air.EARTH` is nitrogen 0.78, oxygen 0.21, argon 0.0093 and
-carbon-dioxide 0.0004, and it is the air everywhere unless you say otherwise.
+Air is a mix of gases, each a share from 0 to 1. `Air.EARTH` is nitrogen 0.7808, oxygen 0.2095, argon 0.00934 and
+carbon-dioxide 0.00042, and it is the air everywhere unless you say otherwise. With ScienceCore 0.3.1 or newer these
+numbers come from ScienceCore.
 
 A `Breath` says what a body must find in the air. A player has it while the trait with the same id is above zero,
 so a race gives it through a gene:

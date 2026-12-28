@@ -18,12 +18,12 @@ jobs:
         steps:
             - uses: actions/checkout@v6
 
-            # The optional ScienceCore link compiles against this fixed commit. ScienceCore has no release yet, so it is
+            # The optional ScienceCore link compiles against this fixed commit (ScienceCore 0.3.1), so it is
             # built here; the ControlCore checkout beside it is only for that. HelixCore itself takes the released one.
             - uses: actions/checkout@v6
               with:
                   repository: OFA-Tech/ScienceCore-HytaleMod
-                  ref: 8e31070eb7a5e4fc6506d3a560ee87c290977eed
+                  ref: 3ffb4e039c41cbf04e4b4bd4fac5aebd4cc6d0d0
                   path: deps/ScienceCore-HytaleMod
 
             - uses: actions/checkout@v6
