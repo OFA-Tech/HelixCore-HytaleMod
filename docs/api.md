@@ -468,6 +468,10 @@ var tracked = api.tracking().track(player, "demo:hunt");
 your mod passes in. Your mod decides who may make it. What a call does check are the rules of the thing itself, such
 as a group's permissions for the acting player. Calls also do not ask twice, as some commands do.
 
+Some of what a player meets before a button works is not part of the call: `tribes().befriend` and `buyWood` do not
+ask where the player stands, as the Home cards do (the price and the group right still apply); `forms().enter` takes no
+ability cost (the form's own cooldown holds); `genetics().assign` takes no reset item.
+
 `admin` below is `ofatech.helixcore.admin`, `rivals` is `ofatech.helixcore.rivals` and `encounters` is
 `ofatech.helixcore.encounters`. Commands not listed need no right.
 
