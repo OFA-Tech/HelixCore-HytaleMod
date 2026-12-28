@@ -2,7 +2,7 @@
 
 `HelixCoreApi` hands out the same service objects the commands and buttons use (`Main`), so a check made inside a
 service holds for a call too. The audit looked for checks made only in a command, card or screen. Done by reading; no
-server was run. Methods on a "same" line were matched through the shared service, not each read line by line.
+server was run. Methods on a "same" line were matched through the shared service, not each read line by line, except these, read in full on both paths: contracts handIn, collect, withdraw; individuals release, giveGear, takeGear, collectGear; groups disband, kick, transfer; shop buy; constructs delete. None differed.
 
 Verdicts: **same** = the player's checks apply. **trusted** = less is checked on purpose, and `docs/api.md`, "Who may
 call what", says so. No server permission is checked by any call except construct placing and block-breaking flight
