@@ -152,6 +152,15 @@ A player has a registered energy only while a source gives `EnergyAccess`. A new
   A species that only an open or rolled gene could bring adds nothing, and what it could take away or scale is
   left out.
 
+## Forms of a race (`api.appearance()`)
+
+- A player whose race gives them another body is in the `TRUE` form until they switch. `switchForm(player, HUMAN)`
+  takes the race's body away and makes its bonuses 10% lower; its penalties stay.
+- Nobody may take the human-like form until a mod says who may with `opening(modId, priority, raceId, rule)`.
+  HelixCore registers no rule yet, and no player screen or command switches forms.
+- There is a 30-second wait between switches. The form is saved, and a change of race starts in the true form again.
+  A child of mixed races has no human-like form.
+
 ## Progress (`api.progress()`)
 
 - `SkillTree` nodes cost skill points, may require other nodes and give contributions. `addSkillPoints` pays.

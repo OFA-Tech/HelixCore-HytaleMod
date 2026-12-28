@@ -25,7 +25,8 @@ public record GeneticState(
         Set<String> revealed,
         Optional<UUID> sire,
         Optional<String> race,
-        Map<String, Genome.Pair> originals) {
+        Map<String, Genome.Pair> originals,
+        boolean human) {
 
     public static final GeneticState EMPTY =
             new GeneticState(Genome.EMPTY, Map.of(), Set.of(), Optional.empty(), Optional.empty());
@@ -42,7 +43,21 @@ public record GeneticState(
             Set<String> revealed,
             Optional<UUID> sire,
             Optional<String> race) {
-        this(genome, expression, revealed, sire, race, Map.of());
+        this(genome, expression, revealed, sire, race, Map.of(), false);
+    }
+
+    public GeneticState(
+            Genome genome,
+            Map<String, Expression> expression,
+            Set<String> revealed,
+            Optional<UUID> sire,
+            Optional<String> race,
+            Map<String, Genome.Pair> originals) {
+        this(genome, expression, revealed, sire, race, originals, false);
+    }
+
+    public GeneticState withHuman(boolean form) {
+        return new GeneticState(genome, expression, revealed, sire, race, originals, form);
     }
 
     /**
@@ -58,26 +73,26 @@ public record GeneticState(
         kept.keySet()
                 .removeIf(gene ->
                         !Objects.equals(genome.pairs().get(gene), next.pairs().get(gene)));
-        return new GeneticState(next, expression, revealed, sire, race, kept);
+        return new GeneticState(next, expression, revealed, sire, race, kept, human);
     }
 
     public GeneticState withExpression(String geneId, Expression state) {
         Map<String, Expression> next = new HashMap<>(expression);
         next.put(geneId, state);
-        return new GeneticState(genome, next, revealed, sire, race, originals);
+        return new GeneticState(genome, next, revealed, sire, race, originals, human);
     }
 
     public GeneticState withRevealed(String geneId) {
         Set<String> next = new HashSet<>(revealed);
         next.add(geneId);
-        return new GeneticState(genome, expression, next, sire, race, originals);
+        return new GeneticState(genome, expression, next, sire, race, originals, human);
     }
 
     public GeneticState withOriginals(Map<String, Genome.Pair> next) {
-        return new GeneticState(genome, expression, revealed, sire, race, next);
+        return new GeneticState(genome, expression, revealed, sire, race, next, human);
     }
 
     public GeneticState withSire(UUID giver) {
-        return new GeneticState(genome, expression, revealed, Optional.of(giver), race, originals);
+        return new GeneticState(genome, expression, revealed, Optional.of(giver), race, originals, human);
     }
 }

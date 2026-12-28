@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- For mods: `api.appearance()` switches a player between their race's body and a human-like form.
 - A Trork race: you wear the game's Trork body and have 13 less health.
 - HelixCore ships its own race, Human, which carries no genes. A new player is asked to pick a race; someone who was
   already on the server is asked only when a pack or mod has a race, as before. A server that gets HelixCore and

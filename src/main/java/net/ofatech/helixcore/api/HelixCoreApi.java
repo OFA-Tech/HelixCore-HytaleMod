@@ -56,6 +56,11 @@ public interface HelixCoreApi {
     GeneticsApi genetics();
 
     /**
+     * @return the true and human-like forms of players whose race has its own body
+     */
+    AppearanceApi appearance();
+
+    /**
      * @return skill trees, skill points, quests and signals
      */
     ProgressApi progress();

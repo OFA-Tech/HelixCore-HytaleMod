@@ -102,7 +102,8 @@ public final class JsonGeneticsStore implements GeneticsStore {
             List<String> revealed,
             String sire,
             String race,
-            Map<String, List<String>> originals) {}
+            Map<String, List<String>> originals,
+            Boolean human) {}
 
     @Override
     public GeneticState load(PlayerId player) {
@@ -128,7 +129,8 @@ public final class JsonGeneticsStore implements GeneticsStore {
                     Set.copyOf(saved.revealed()),
                     Optional.ofNullable(saved.sire()).map(UUID::fromString),
                     Optional.ofNullable(saved.race()),
-                    originals);
+                    originals,
+                    Boolean.TRUE.equals(saved.human()));
             note(player, state.sire());
             return state;
         } catch (JsonParseException | NullPointerException | IllegalArgumentException | IndexOutOfBoundsException e) {
@@ -155,7 +157,8 @@ public final class JsonGeneticsStore implements GeneticsStore {
                         List.copyOf(state.revealed()),
                         state.sire().map(UUID::toString).orElse(null),
                         state.race().orElse(null),
-                        originals.isEmpty() ? null : originals)));
+                        originals.isEmpty() ? null : originals,
+                        state.human() ? true : null)));
         note(player, state.sire());
     }
 }

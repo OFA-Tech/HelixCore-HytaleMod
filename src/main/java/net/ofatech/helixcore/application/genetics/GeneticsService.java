@@ -14,6 +14,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 import net.ofatech.controlcore.domain.event.Subscription;
@@ -22,6 +23,7 @@ import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.controlcore.domain.result.Error;
 import net.ofatech.controlcore.domain.result.Result;
+import net.ofatech.helixcore.api.AppearanceApi;
 import net.ofatech.helixcore.api.GeneticsApi;
 import net.ofatech.helixcore.api.PowersApi;
 import net.ofatech.helixcore.application.Entries;
@@ -29,7 +31,9 @@ import net.ofatech.helixcore.application.Later;
 import net.ofatech.helixcore.application.Newest;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.Tables;
+import net.ofatech.helixcore.application.power.HitTraits;
 import net.ofatech.helixcore.application.power.PowerService;
+import net.ofatech.helixcore.domain.model.genetics.BodyForm;
 import net.ofatech.helixcore.domain.model.genetics.Gene;
 import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
 import net.ofatech.helixcore.domain.model.genetics.GeneTrigger;
@@ -40,10 +44,11 @@ import net.ofatech.helixcore.domain.model.genetics.Race;
 import net.ofatech.helixcore.domain.model.genetics.RaceGifts;
 import net.ofatech.helixcore.domain.model.genetics.Species;
 import net.ofatech.helixcore.domain.model.power.Contribution;
+import net.ofatech.helixcore.domain.model.power.Trait;
 import net.ofatech.helixcore.domain.ports.GeneticsStore;
 import net.ofatech.helixcore.domain.ports.PlayerFacts;
 
-public final class GeneticsService implements GeneticsApi {
+public final class GeneticsService implements GeneticsApi, AppearanceApi {
 
     /** The name genetics uses as a source of powers. */
     public static final String SOURCE = "genes";
@@ -103,6 +108,11 @@ public final class GeneticsService implements GeneticsApi {
     /** What triggers currently hold each gene at, by player then gene id; rebuilt every tick, never saved. */
     private final Map<PlayerId, Map<String, Expression>> triggered = new ConcurrentHashMap<>();
 
+    private static final Duration BETWEEN_SWITCHES = Duration.ofSeconds(30);
+    private static final double HUMAN_SHARE = 0.9;
+    private final Map<PlayerId, Instant> switched = new ConcurrentHashMap<>();
+    private final Entries<Predicate<PlayerId>> openings;
+
     private record Temporary(Expression state, Instant until) {}
 
     public GeneticsService(
@@ -115,6 +125,8 @@ public final class GeneticsService implements GeneticsApi {
         genes = new Entries<>(tables, "genes", "Genes");
         species = new Entries<>(tables, "species", "Species");
         races = new Entries<>(tables, "races", "Races");
+        openings = new Entries<>(
+                tables, "openings", Text.key("helixcore.table.openings", "Ways to open a human-like form"));
         this.facts = facts;
         this.store = store;
         this.powers = powers;
@@ -905,8 +917,113 @@ public final class GeneticsService implements GeneticsApi {
 
     // Nothing for a player who left meanwhile.
     private synchronized List<Contribution> gives(PlayerId player) {
-        return states.containsKey(player)
-                ? of(player).genome().phenotype(current(player), id -> Optional.ofNullable(genes.get(id)))
-                : List.of();
+        if (!states.containsKey(player)) {
+            return List.of();
+        }
+        GeneticState state = of(player);
+        List<Contribution> all = state.genome().phenotype(current(player), id -> Optional.ofNullable(genes.get(id)));
+        return state.human() ? asHuman(state, all) : all;
+    }
+
+    @Override
+    public BodyForm form(PlayerId player) {
+        return of(player).human() ? BodyForm.HUMAN : BodyForm.TRUE;
+    }
+
+    @Override
+    public Result<BodyForm> switchForm(PlayerId player, BodyForm to) {
+        Guard.notNull(to, "to");
+        boolean human = to == BodyForm.HUMAN;
+        // Another mod's rule is asked outside the lock: it may read what is saved about the player.
+        Optional<String> race = of(player).race();
+        boolean allowed =
+                !human || race.map(openings::get).map(rule -> rule.test(player)).orElse(false);
+        try (var _ = Later.hold()) {
+            synchronized (this) {
+                GeneticState state = of(player);
+                if (state.human() == human) {
+                    return Result.success(to);
+                }
+                if (human && !hasBody(state)) {
+                    return Result.failure(Error.conflict(
+                            "Appearance.NoHumanForm",
+                            Text.key(
+                                    "helixcore.refusal.appearance_no_human_form",
+                                    "Your race has no human-like form.")));
+                }
+                if (!allowed || human && !state.race().equals(race)) {
+                    return Result.failure(Error.conflict(
+                            "Appearance.NotOpened",
+                            Text.key(
+                                    "helixcore.refusal.appearance_not_opened",
+                                    "You have not unlocked the human-like form.")));
+                }
+                Instant now = clock.instant();
+                Instant ready = switched.getOrDefault(player, Instant.MIN);
+                if (now.isBefore(ready)) {
+                    long seconds = Duration.between(now, ready).plusMillis(999).toSeconds();
+                    return Result.failure(Error.conflict(
+                            "Appearance.TooSoon",
+                            Text.key(
+                                            "helixcore.refusal.appearance_too_soon",
+                                            "You can switch forms again in {seconds} s.")
+                                    .with("seconds", seconds)));
+                }
+                switched.put(player, now.plus(BETWEEN_SWITCHES));
+                change(player, state.withHuman(human));
+                return Result.success(to);
+            }
+        }
+    }
+
+    @Override
+    public Subscription opening(String modId, int priority, String raceId, Predicate<PlayerId> rule) {
+        return openings.put(modId, priority, Guard.notBlank(raceId, "raceId"), Guard.notNull(rule, "rule"));
+    }
+
+    // A race has a human-like form only when its own genes give it another body.
+    private boolean hasBody(GeneticState state) {
+        return raceGives(state).stream().anyMatch(GeneticsService::isBody);
+    }
+
+    private static boolean isBody(Contribution given) {
+        return given instanceof Contribution.Look look && look.feature().equals("model");
+    }
+
+    private List<Contribution> raceGives(GeneticState state) {
+        Race race = state.race().map(races::get).orElse(null);
+        if (race == null) {
+            return List.of();
+        }
+        Map<String, Genome.Pair> own = new HashMap<>(state.genome().pairs());
+        own.keySet().retainAll(race.loci().keySet());
+        return new Genome(own).phenotype(Map.of(), id -> Optional.ofNullable(genes.get(id)));
+    }
+
+    // No body of the race, and its bonuses 10% lower; what counts against the player stays whole.
+    private List<Contribution> asHuman(GeneticState state, List<Contribution> all) {
+        List<Contribution> gives = new ArrayList<>(all);
+        for (Contribution one : raceGives(state)) {
+            int at = gives.indexOf(one);
+            if (at < 0) {
+                continue;
+            }
+            if (isBody(one)) {
+                gives.remove(at);
+            } else if (one instanceof Contribution.TraitBonus bonus) {
+                powers.find(bonus.traitId())
+                        .filter(trait -> helps(trait, bonus.value()))
+                        .ifPresent(trait -> trait.share(bonus.value(), HUMAN_SHARE)
+                                .ifPresent(value -> gives.set(at, new Contribution.TraitBonus(trait.id(), value))));
+            }
+        }
+        return gives;
+    }
+
+    private static boolean helps(Trait trait, double value) {
+        double none = trait.stacking() == Trait.Stacking.MULTIPLY ? 1 : 0;
+        boolean weakness =
+                trait.id().startsWith(HitTraits.WEAKNESS_TO) || trait.id().startsWith(HitTraits.WEAKNESS_ITEM);
+        return weakness ? value < none : value > none;
     }
 }

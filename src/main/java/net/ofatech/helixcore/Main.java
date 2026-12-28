@@ -4361,6 +4361,11 @@ public final class Main extends JavaPlugin {
             }
 
             @Override
+            public net.ofatech.helixcore.api.AppearanceApi appearance() {
+                return genetics;
+            }
+
+            @Override
             public ProgressApi progress() {
                 return progress;
             }

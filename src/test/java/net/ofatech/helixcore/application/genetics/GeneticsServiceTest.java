@@ -1,6 +1,7 @@
 package net.ofatech.helixcore.application.genetics;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -12,14 +13,17 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.application.Entries;
 import net.ofatech.helixcore.application.Refusals;
 import net.ofatech.helixcore.application.TestTables;
 import net.ofatech.helixcore.application.ability.AbilityService;
 import net.ofatech.helixcore.application.hud.RacePick;
+import net.ofatech.helixcore.application.power.HitTraits;
 import net.ofatech.helixcore.application.power.PowerService;
 import net.ofatech.helixcore.domain.model.ability.PlayerAbilities;
+import net.ofatech.helixcore.domain.model.genetics.BodyForm;
 import net.ofatech.helixcore.domain.model.genetics.Gene;
 import net.ofatech.helixcore.domain.model.genetics.Gene.Allele;
 import net.ofatech.helixcore.domain.model.genetics.Gene.Expression;
@@ -28,7 +32,9 @@ import net.ofatech.helixcore.domain.model.genetics.GeneticState;
 import net.ofatech.helixcore.domain.model.genetics.Genome;
 import net.ofatech.helixcore.domain.model.genetics.Genome.Pair;
 import net.ofatech.helixcore.domain.model.genetics.Race;
+import net.ofatech.helixcore.domain.model.genetics.Race.Fixed;
 import net.ofatech.helixcore.domain.model.genetics.Species;
+import net.ofatech.helixcore.domain.model.power.Contribution;
 import net.ofatech.helixcore.domain.model.power.Contribution.AbilityGrant;
 import net.ofatech.helixcore.domain.model.power.Contribution.SpeciesTag;
 import net.ofatech.helixcore.domain.model.power.Contribution.TraitBonus;
@@ -577,6 +583,127 @@ class GeneticsServiceTest {
 
         assertThat(powers.looks(ANA)).containsEntry("model", "Trork");
         assertThat(powers.trait(ANA, "helixcore:max-health")).isEqualTo(-13);
+    }
+
+    private void pickElf() {
+        powers.register(new Trait("demo:speed", Trait.Stacking.MULTIPLY, 1));
+        powers.register(new Trait(HitTraits.WEAKNESS_TO + "fire", Trait.Stacking.ADD, 0));
+        genetics.register(Gene.of(
+                "demo:elf",
+                new Allele(
+                        "elf",
+                        0,
+                        List.of(
+                                new Contribution.Look("model", "Elf"),
+                                new Contribution.Look("demo:ears", "long"),
+                                new TraitBonus("demo:strength", 20),
+                                new TraitBonus("demo:speed", 1.5),
+                                new TraitBonus(HitTraits.WEAKNESS_TO + "fire", 4)))));
+        genetics.register(new Race("demo:elf", "Elf", Map.of("demo:elf", new Fixed("elf", "elf"))));
+        genetics.pick(ANA, "demo:elf");
+    }
+
+    private void open() {
+        genetics.opening("demo", 0, "demo:elf", player -> true);
+    }
+
+    @Test
+    void theHumanFormDropsTheBodyAndATenthOfTheBonusesButNoPenalty() {
+        pickElf();
+        open();
+
+        assertThat(genetics.switchForm(ANA, BodyForm.HUMAN).isSuccess()).isTrue();
+
+        assertThat(genetics.form(ANA)).isEqualTo(BodyForm.HUMAN);
+        assertThat(powers.looks(ANA)).doesNotContainKey("model").containsEntry("demo:ears", "long");
+        assertThat(powers.trait(ANA, "demo:strength")).isEqualTo(18);
+        assertThat(powers.trait(ANA, "demo:speed")).isCloseTo(1.45, within(1e-9));
+        assertThat(powers.trait(ANA, HitTraits.WEAKNESS_TO + "fire")).isEqualTo(4);
+    }
+
+    @Test
+    void aSlowRaceIsNoFasterInHumanForm() {
+        powers.register(new Trait("demo:speed", Trait.Stacking.MULTIPLY, 1));
+        genetics.register(Gene.of(
+                "demo:slow",
+                new Allele(
+                        "slow",
+                        0,
+                        List.of(
+                                new Contribution.Look("model", "Slow"),
+                                new TraitBonus("demo:speed", 0.8),
+                                new TraitBonus("demo:strength", -5)))));
+        genetics.register(new Race("demo:slow", "Slow", Map.of("demo:slow", new Fixed("slow", "slow"))));
+        genetics.pick(ANA, "demo:slow");
+        genetics.opening("demo", 0, "demo:slow", player -> true);
+
+        genetics.switchForm(ANA, BodyForm.HUMAN);
+
+        assertThat(powers.trait(ANA, "demo:speed")).isCloseTo(0.8, within(1e-9));
+        assertThat(powers.trait(ANA, "demo:strength")).isEqualTo(-5);
+    }
+
+    @Test
+    void theHumanFormNeedsARuleThatAllowsIt() {
+        pickElf();
+
+        assertThat(genetics.switchForm(ANA, BodyForm.HUMAN).error().code()).isEqualTo("Appearance.NotOpened");
+
+        Subscription rule = genetics.opening("demo", 0, "demo:elf", player -> false);
+        assertThat(genetics.switchForm(ANA, BodyForm.HUMAN).error().code()).isEqualTo("Appearance.NotOpened");
+        rule.close();
+
+        assertThat(genetics.form(ANA)).isEqualTo(BodyForm.TRUE);
+        assertThat(powers.looks(ANA)).containsEntry("model", "Elf");
+    }
+
+    @Test
+    void thereIsAThirtySecondWaitBetweenSwitches() {
+        pickElf();
+        open();
+        genetics.switchForm(ANA, BodyForm.HUMAN);
+
+        clock.advance(29_999);
+        assertThat(genetics.switchForm(ANA, BodyForm.TRUE).error().code()).isEqualTo("Appearance.TooSoon");
+        assertThat(genetics.form(ANA)).isEqualTo(BodyForm.HUMAN);
+
+        clock.advance(1);
+        assertThat(genetics.switchForm(ANA, BodyForm.TRUE).isSuccess()).isTrue();
+        assertThat(powers.looks(ANA)).containsEntry("model", "Elf");
+        assertThat(powers.trait(ANA, "demo:strength")).isEqualTo(20);
+    }
+
+    @Test
+    void askingForTheFormOneIsInStartsNoWait() {
+        pickElf();
+        open();
+
+        assertThat(genetics.switchForm(ANA, BodyForm.TRUE).isSuccess()).isTrue();
+
+        assertThat(genetics.switchForm(ANA, BodyForm.HUMAN).isSuccess()).isTrue();
+    }
+
+    @Test
+    void theFormIsSavedAndARaceChangeStartsInTheTrueForm() {
+        pickElf();
+        open();
+        genetics.switchForm(ANA, BodyForm.HUMAN);
+
+        assertThat(new JsonGeneticsStore(playerData).load(ANA).human()).isTrue();
+        genetics.reveal(ANA, "demo:elf");
+        assertThat(genetics.form(ANA)).isEqualTo(BodyForm.HUMAN);
+
+        genetics.assign(ANA, "demo:elf", Map.of());
+        assertThat(genetics.form(ANA)).isEqualTo(BodyForm.TRUE);
+    }
+
+    @Test
+    void aRaceWithNoBodyOfItsOwnHasNoHumanForm() {
+        genetics.register("helixcore", Entries.BUILT_IN, Race.HUMAN);
+        genetics.opening("demo", 0, Race.HUMAN.id(), player -> true);
+        genetics.pick(ANA, Race.HUMAN.id());
+
+        assertThat(genetics.switchForm(ANA, BodyForm.HUMAN).error().code()).isEqualTo("Appearance.NoHumanForm");
     }
 
     @Test
