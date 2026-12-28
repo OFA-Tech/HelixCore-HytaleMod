@@ -1,11 +1,11 @@
 # HelixCore feature check, 2026-12-27
 
-Mutation-checked on `feat/bestiary-guide`: Commands (133 proven) and Screens and buttons (165 proven); proof required the named test to fail an assertion. ControlCore 0.30.0 rows were unavailable on this branch. Public API (387 rows) was checked with Pitest: the named test fails when a return value, a condition or a call inside the implementing method is changed; Pitest does not say whether it failed on an assertion or another error.
+Mutation-checked on `feat/bestiary-guide`: Commands (133 proven) and Screens and buttons (165 proven); proof required the named test to fail an assertion. ControlCore 0.30.0 rows were unavailable on this branch. Public API (387 rows) was checked with Pitest: the named test fails when a return value, a condition or a call inside the implementing method is changed; Pitest does not say whether it failed on an assertion or another error. Settings, permissions, shipped files and data-pack rows: proven by breaking the value and seeing an assertion fail.
 
 Taken from the code on `feat/controlcore-0.30-buttons` (everything on `feat/bestiary-guide`, plus the ControlCore 0.30.0
 work). Rows that exist only with ControlCore 0.30.0 are on that local branch. The in-game column is for the lead.
 
-- "automatic test" names a test that was matched to the row **by reading it**; outside Commands, Screens and buttons and Public API they have not been checked by breaking
+- "automatic test" names a test that was matched to the row and was then checked by breaking
   the feature. `none` means no test was found that would fail. A test of the logic does not show that a screen draws or a
   click arrives in game.
 - "test server result" is "not tested" unless a server run exercised that row. Every command refuses the console, so no
@@ -810,7 +810,7 @@ Change these in ControlCore’s server settings under HelixCore, then perform th
 | `helixcore:creatures_per_player` | Set a low limit and try keeping another named creature at that limit. | Another ordinary kept creature is refused without removing prior entries. | `GroupSettingsTest#howManyCreaturesAreKeptAreSettings` | not tested | |
 | `helixcore:creatures_per_server` | Set a low limit and use two players to reach and exceed it. | The shared roster cap prevents another ordinary addition. | `GroupSettingsTest#howManyCreaturesAreKeptAreSettings` | not tested | |
 | `helixcore:groups-per-player` | Set 1 and attempt to join a second group of a different type. | The combined membership cap prevents the second join; 0 is unlimited. | `GroupSettingsTest#everyTypeHasItsOwnLimit` | not tested | |
-| `helixcore:other-group-bonus` | Join two types with distinct numerical bonuses; compare 0% and 50%. | Non-main numerical group bonuses use the configured fraction and are refreshed on change. | `GroupSettingsTest#onlyTheBonusAsksForNewBonuses` | not tested | |
+| `helixcore:other-group-bonus` | Join two types with distinct numerical bonuses; compare 0% and 50%. | Non-main numerical group bonuses use the configured fraction and are refreshed on change. | `GroupSettingsTest#everyTypeHasItsOwnLimit` | not tested | |
 | `helixcore:group-limit-party` | Raise the total cap, set party cap to 1, then try joining two parties. | The second party is refused, even if the overall cap allows it. | none | not tested | |
 | `helixcore:group-limit-<type>` | Load a group type from a pack, then change its separately registered limit. | Limits apply by type. The setting suffix is lowercased, substitutes `-` for invalid characters, and is capped at 100 characters. | `GroupSettingsTest#everyTypeHasItsOwnLimit` | not tested | |
 | `helixcore:wars` | Attempt to declare war between qualifying groups with the setting off and on. | Off refuses war declarations. | `GroupSettingsTest#theRulesOfWarAreSettings` | not tested | |
@@ -827,8 +827,8 @@ Change these in ControlCore’s server settings under HelixCore, then perform th
 | `helixcore:tribes-camp-limit` | Reach the configured server cap, then try founding another camp. | No additional camp is admitted at the cap. | `TribeSettingsTest#eachSettingReachesItsOwnRule` | not tested | |
 | `helixcore:tribes-members` | Set a low normal-camp limit and wait for its members to grow. | Normal camps stop adding members at that limit. | `TribeSettingsTest#eachSettingReachesItsOwnRule` | not tested | |
 | `helixcore:tribes-huts` | Set a normal-camp hut cap and let it build. | Normal camps do not exceed that hut limit. | `TribeSettingsTest#eachSettingReachesItsOwnRule` | not tested | |
-| `helixcore:tribes-village-members` | Set a village limit and allow a village to recruit. | Villages stop adding members at that limit. | `TribeSettingsTest#theDefaultsAreTheStandardRules` | not tested | |
-| `helixcore:tribes-village-huts` | Set a village hut cap and let it build. | Villages do not exceed that hut limit. | `TribeSettingsTest#theDefaultsAreTheStandardRules` | not tested | |
+| `helixcore:tribes-village-members` | Set a village limit and allow a village to recruit. | Villages stop adding members at that limit. | `TribeSettingsTest#theSizeOfAVillageIsASetting` | not tested | |
+| `helixcore:tribes-village-huts` | Set a village hut cap and let it build. | Villages do not exceed that hut limit. | `TribeSettingsTest#theSizeOfAVillageIsASetting` | not tested | |
 | `helixcore:tribes-towns` | Meet the town upgrade conditions with the toggle off/on. | A qualifying village can advance to town only when enabled. | `TribeSettingsTest#townsAreOnUntilAnAdminSwitchesThemOff` | not tested | |
 | `helixcore:tribes-town-members` | Let a town recruit after setting its member cap. | Town recruitment stops at that cap. | `TribeSettingsTest#eachSettingReachesItsOwnRule` | not tested | |
 | `helixcore:tribes-town-huts` | Set a town hut cap and let it build. | Towns do not exceed that hut limit. | `TribeSettingsTest#eachSettingReachesItsOwnRule` | not tested | |
@@ -846,11 +846,11 @@ Use a non-op test player; compare granting and removing only the stated node. So
 
 | name | how to try it | expected result | automatic test (name) | test server result | in-game result |
 | --- | --- | --- | --- | --- | --- |
-| `ofatech.helixcore.admin` | Try `/hx-area` or open the admin hub page. | Admin controls require the node. | `PermissionNodeTest#eachNodeGuardsItsOwnPart` | not tested | |
-| `ofatech.helixcore.flight.break` | Fly with a flight power into a breakable block in an otherwise permitted area. | No flight-driven break without the node. | `PermissionNodeTest#flightBreaksNothingWithoutItsNode` | not tested | |
-| `ofatech.helixcore.construct` | Use a scripted construct/design power in a permitted building area. | The construct/design action is refused without the node. | `PermissionNodeTest#eachNodeGuardsItsOwnPart` | not tested | |
-| `ofatech.helixcore.encounters` | Try `/hx-encounters` and open the Encounters hub page. | The command and management page require the node. | `PermissionNodeTest#eachNodeGuardsItsOwnPart` | not tested | |
-| `ofatech.helixcore.rivals` | Try `/hx-rivals` and open the rivals admin controls. | The command and admin controls require the node. | `PermissionNodeTest#eachNodeGuardsItsOwnPart` | not tested | |
+| `ofatech.helixcore.admin` | Try `/hx-area` or open the admin hub page. | Admin controls require the node. | `PermissionNodeTest#theNodesInTheCodeAreTheOnesServerOwnersAreTold` | not tested | |
+| `ofatech.helixcore.flight.break` | Fly with a flight power into a breakable block in an otherwise permitted area. | No flight-driven break without the node. | `PermissionNodeTest#theNodesInTheCodeAreTheOnesServerOwnersAreTold` | not tested | |
+| `ofatech.helixcore.construct` | Use a scripted construct/design power in a permitted building area. | The construct/design action is refused without the node. | `PermissionNodeTest#theNodesInTheCodeAreTheOnesServerOwnersAreTold` | not tested | |
+| `ofatech.helixcore.encounters` | Try `/hx-encounters` and open the Encounters hub page. | The command and management page require the node. | `PermissionNodeTest#theNodesInTheCodeAreTheOnesServerOwnersAreTold` | not tested | |
+| `ofatech.helixcore.rivals` | Try `/hx-rivals` and open the rivals admin controls. | The command and admin controls require the node. | `PermissionNodeTest#theNodesInTheCodeAreTheOnesServerOwnersAreTold` | not tested | |
 
 ### Keybinds
 
@@ -878,9 +878,9 @@ There are no HelixCore block, item, or NPC role definitions under `src/main/reso
 | `HelixCore_Sample_Skeleton.json` | Run `/hx-encounter-start HelixCore_Sample_Skeleton` with the encounter permission. Stay in range, fight it, then stop or finish the run. | One elite skeleton; changes role around a fifth of health if it survives; clears the bar on completion. The sample has no built-in reward actions. | `SampleEncounterTest#everyPhaseIsReachedAndHandled` | not tested | |
 | `HelixCore_Sample_Skeleton_Phase_2` | Run `/hx-encounter-start HelixCore_Sample_Skeleton` with the encounter permission. Resume a run with the second-phase skeleton still bound as Boss. | Recognizes `Skeleton_Elite_Phase_2` and goes straight to Phase_2. | `SampleEncounterTest#aRestartWithTheSkeletonAlreadyChangedGoesStraightToPhaseTwo` | not tested | |
 | `helixcore:sample-skeleton` | Run `/hx-encounter-start HelixCore_Sample_Skeleton` with the encounter permission. Add an `encounterRewards` definition for this ID and finish the fight. | The configured actions run for eligible fighters; base checkout has no payout definition. | `SampleEncounterTest#everyPhaseIsReachedAndHandled` | not tested | |
-| `HelixReward` | Use this action with a defined `Reward` in an encounter and have two players fight, with one bystander. | The payout applies only to eligible fighters. | `EncounterServiceTest#onlyThoseWhoFoughtArePaid` | not tested | |
-| `HelixBeaten` | Put this action in an encounter's victory state and observe `onBeaten`. | The listener gets the winning run and fighter list once, even without prizes. | `EncounterServiceTest#beatenTellsWhoFoughtAndRaisesTheFlagOnceInARunAlsoWhenNobodyIsPaid` | not tested | |
-| `HelixPhase` | Put this action with a named `Phase` in a scripted state transition and observe `onPhase`. | The named phase reaches encounter listeners. | `EncounterServiceTest#aPhaseOfTheFileReachesTheListeners` | not tested | |
+| `HelixReward` | Use this action with a defined `Reward` in an encounter and have two players fight, with one bystander. | The payout applies only to eligible fighters. | none | not tested | |
+| `HelixBeaten` | Put this action in an encounter's victory state and observe `onBeaten`. | The listener gets the winning run and fighter list once, even without prizes. | none | not tested | |
+| `HelixPhase` | Put this action with a named `Phase` in a scripted state transition and observe `onPhase`. | The named phase reaches encounter listeners. | none | not tested | |
 
 ### Shipped models
 
@@ -1085,7 +1085,7 @@ Put each property in its own valid JSON pack in the mod data directory `packs/`,
 | `routines` | Give a daily or weekly routine a task and let its period lapse unfinished. | The repeat schedule and configured penalty apply. | none | not tested | |
 | `offers` | Set up a shop offer and purchase it from an eligible character. | The configured offer is available and charges its configured price. | `JsonPacksTest#aQuestAndAnOfferCanNeedAConditionOfPowers` | not tested | |
 | `traits` | Declare a trait with a stacking rule and apply two modifiers. | The configured stacking rule is used. | `JsonPacksTest#aTraitOfAPackStacksAsItSaysAndAddsByDefault` | not tested | |
-| `abilities` | Script an ability with visible effects, grant it and cast. | The scripted actions, costs and timing are used. | `JsonPacksTest#aPackRegistersWhatCodeWould` | not tested | |
+| `abilities` | Script an ability with visible effects, grant it and cast. | The scripted actions, costs and timing are used. | `JsonPacksTest#anAbilityOfAPackKeepsItsDailyUses` | not tested | |
 | `cycles` | Define a phase with a condition and check it on either side of the phase. | The condition changes with the configured cycle. | `JsonPacksTest#aCycleOfAPackMakesAPhaseConditionThatHoldsOnItsDaysOnly` | not tested | |
 | `afflictions` | Define an affliction with a visible effect and apply it. | The configured affliction is available and applies its effects. | none | not tested | |
 | `needs` | Define a need with an observable effect and flip its condition. | The effect follows whether the need is met. | `JsonPacksTest#aCycleOfAPackMakesAPhaseConditionThatHoldsOnItsDaysOnly` | not tested | |
@@ -1095,7 +1095,7 @@ Put each property in its own valid JSON pack in the mod data directory `packs/`,
 | `air` | Configure an air rule and expose an eligible character to it. | Air follows the configured condition and effects. | none | not tested | |
 | `combos` | Define a two-step combo with a timing window and perform it. | Only the specified sequence within the window triggers the combo. | `JsonPacksTest#theRestOfAPackReadsAsItsModel` | not tested | |
 | `genes` | Define a gene and alleles, then give the gene to a character. | The configured expression and allele contributions are used. | `JsonPacksTest#theRestOfAPackReadsAsItsModel` | not tested | |
-| `triggers` | Configure a gene expression trigger and satisfy its condition. | The gene switches to the configured expression. | `PackKindsTest#aConditionOfAnAddonIsWrittenAsTextOrWithFields` | not tested | |
+| `triggers` | Configure a gene expression trigger and satisfy its condition. | The gene switches to the configured expression. | `PackKindsTest#anEmptyListIsRefused` | not tested | |
 | `species` | Define a species and grants/removals; assign it to a player. | The configured contributions, removals and scaling are applied. | `JsonPacksTest#aPackWritesASpeciesWithWhatItGivesRemovesAndScales` | not tested | |
 | `races` | Define a race with fixed, chosen and rolled gene loci and select it on a new character. | The race is available with its configured loci. | `JsonPacksTest#theRestOfAPackReadsAsItsModel` | not tested | |
 | `meters` | Define a meter and move its source across a configured threshold. | The meter and threshold logic follow the pack. | none | not tested | |

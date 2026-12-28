@@ -46,6 +46,15 @@ class TribeSettingsTest {
     }
 
     @Test
+    void theSizeOfAVillageIsASetting() {
+        values.put("helixcore:tribes-village-members", 9);
+        values.put("helixcore:tribes-village-huts", 1);
+
+        assertThat(settings.get().villageMembers()).isEqualTo(9);
+        assertThat(settings.get().villageHuts()).isEqualTo(1);
+    }
+
+    @Test
     void theGamesVillagesAreCampsUntilAnAdminSwitchesThatOff() {
         assertThat(settings.villages()).isTrue();
         values.put("helixcore:tribes-native-villages", false);

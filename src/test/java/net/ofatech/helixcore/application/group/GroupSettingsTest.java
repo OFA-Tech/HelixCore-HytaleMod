@@ -61,6 +61,10 @@ class GroupSettingsTest {
                 .containsEntry("helixcore:group-limit-mymod-guild", 3);
         values.put("helixcore:group-limit-mymod-guild", 1);
         assertThat(limits.perType(guild)).isEqualTo(1);
+        values.put("helixcore:groups-per-player", 7);
+        values.put("helixcore:other-group-bonus", 25);
+        assertThat(limits.perPlayer()).isEqualTo(7);
+        assertThat(limits.otherBonusPercent()).isEqualTo(25);
         assertThat(limits.perType(Group.Type.PARTY))
                 .as("one with no setting keeps its own")
                 .isEqualTo(1);
@@ -109,6 +113,8 @@ class GroupSettingsTest {
         assertThat(creatures.reviveCost())
                 .contains(new net.ofatech.helixcore.domain.model.ability.ItemCost("Ingredient_Life_Essence", 20));
 
+        values.put("helixcore:creature_revive_minutes", 3);
+        assertThat(creatures.reviveWait()).isEqualTo(java.time.Duration.ofMinutes(3));
         values.put("helixcore:creature_revive_item", "  ");
         assertThat(creatures.reviveCost()).as("no item").isEmpty();
         values.put("helixcore:creature_revive_item", "Ore_Gold");
@@ -144,6 +150,8 @@ class GroupSettingsTest {
         assertThat(wars.allowed()).isFalse();
         assertThat(wars.warningHours()).isEqualTo(24);
         assertThat(wars.declaredAtOnce()).isEqualTo(1);
+        values.put("helixcore:war-warning-hours", 5);
+        assertThat(wars.warningHours()).isEqualTo(5);
         values.put("helixcore:wars-declared", 3);
         assertThat(wars.declaredAtOnce()).isEqualTo(3);
     }
