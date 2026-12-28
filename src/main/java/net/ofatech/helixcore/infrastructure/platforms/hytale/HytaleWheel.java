@@ -233,7 +233,10 @@ public final class HytaleWheel {
                 click(events, button, cell.action());
                 if (!cell.hover().isEmpty()) {
                     events.addEventBinding(
-                            CustomUIEventBindingType.MouseEntered, button, EventData.of(Event.ACTION, cell.hover()));
+                            CustomUIEventBindingType.MouseEntered,
+                            button,
+                            EventData.of(Event.ACTION, cell.hover()),
+                            false);
                 }
                 if (!cell.assign().isEmpty()) {
                     events.addEventBinding(
