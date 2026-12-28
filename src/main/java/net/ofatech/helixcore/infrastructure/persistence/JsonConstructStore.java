@@ -23,11 +23,13 @@ public final class JsonConstructStore implements ConstructStore {
     private final Save save;
     private final Path file;
     private final BiConsumer<String, Throwable> errors;
+    private final Saving saving;
 
     public JsonConstructStore(Save save, Path file, BiConsumer<String, Throwable> errors) {
         this.save = save;
         this.file = file;
         this.errors = errors;
+        saving = new Saving(errors);
     }
 
     @Override
@@ -48,7 +50,7 @@ public final class JsonConstructStore implements ConstructStore {
 
     @Override
     public void save(List<ConstructBlock> blocks) {
-        SavedJson.write(save, GSON.toJson(blocks), "the constructs left standing", file, errors);
+        saving.write(save, () -> GSON.toJson(blocks), "the constructs left standing", file);
     }
 
     // The numbers stay text here: Gson reads them as numbers, and a damaged one is reported by the load.

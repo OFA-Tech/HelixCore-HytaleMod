@@ -15,14 +15,15 @@ public final class JsonBondStore implements BondStore {
     private static final Gson GSON = SavedJson.GSON;
 
     private final Save save;
-    private boolean failing;
     private final Path file;
     private final BiConsumer<String, Throwable> errors;
+    private final Saving saving;
 
     public JsonBondStore(Save save, Path file, BiConsumer<String, Throwable> errors) {
         this.save = save;
         this.file = file;
         this.errors = errors;
+        saving = new Saving(errors);
     }
 
     @Override
@@ -43,10 +44,6 @@ public final class JsonBondStore implements BondStore {
 
     @Override
     public synchronized boolean save(Collection<Bond> bonds) {
-        // Reported once per outage: a failed write is tried again every few seconds.
-        boolean done =
-                SavedJson.write(save, GSON.toJson(bonds), "the bonds", file, failing ? (message, cause) -> {} : errors);
-        failing = !done;
-        return done;
+        return saving.write(save, () -> GSON.toJson(bonds), "the bonds", file);
     }
 }

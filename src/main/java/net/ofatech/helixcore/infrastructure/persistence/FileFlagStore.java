@@ -26,11 +26,13 @@ public final class FileFlagStore implements FlagStore {
     private final Save save;
     private final Path file;
     private final BiConsumer<String, Throwable> errors;
+    private final Saving saving;
 
     public FileFlagStore(Save save, Path file, BiConsumer<String, Throwable> errors) {
         this.save = save;
         this.file = file;
         this.errors = errors;
+        saving = new Saving(errors);
     }
 
     @Override
@@ -41,6 +43,6 @@ public final class FileFlagStore implements FlagStore {
 
     @Override
     public void save(Set<String> flags) {
-        SavedJson.write(save, GSON.toJson(new TreeSet<>(flags)), "the server's flags", file, errors);
+        saving.write(save, () -> GSON.toJson(new TreeSet<>(flags)), "the server's flags", file);
     }
 }

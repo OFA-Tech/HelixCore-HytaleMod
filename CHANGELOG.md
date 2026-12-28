@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Any error while saving now counts as a failed save, not only a disk error: the screen says it is not being saved, the server log says so once until saving works again, the old file is left as it was, and naming or adopting tells the player that nothing was done.
 - Fixed: the old hub's Skill wheel, Accessories and Close buttons and the Accessories page's headings were in English
   for everyone.
 - Fixed: closing the race reset page and opening it again within 30 seconds let one press replace your race and use

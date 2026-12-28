@@ -609,7 +609,7 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
 
     /** Whether what records learnt is reaching the disk. */
     public boolean saved() {
-        return unsaved.isEmpty() && unsettling.isEmpty() && unwritable.isEmpty();
+        return individuals.kept() && unsaved.isEmpty() && unsettling.isEmpty() && unwritable.isEmpty();
     }
 
     /** The level the record of this body keeps. */

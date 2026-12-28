@@ -54,13 +54,14 @@ public final class JsonRivalStore implements RivalStore {
     private final Save save;
     private final Path file;
     private final BiConsumer<String, Throwable> errors;
-    private boolean failing;
+    private final Saving saving;
     private List<Owed> owed = List.of();
 
     public JsonRivalStore(Save save, Path file, BiConsumer<String, Throwable> errors) {
         this.save = save;
         this.file = file;
         this.errors = errors;
+        saving = new Saving(errors);
     }
 
     @Override
@@ -89,14 +90,16 @@ public final class JsonRivalStore implements RivalStore {
 
     @Override
     public synchronized boolean save(Collection<Rival> rivals, Collection<Owed> owed) {
-        List<Object> all =
-                new ArrayList<>(rivals.stream().map(JsonRivalStore::saved).toList());
-        owed.forEach(one -> all.add(new Debt(one.player().value(), one.rival(), one.role(), one.name())));
-        // Reported once per outage: a failed write is tried again every few seconds.
-        boolean done =
-                SavedJson.write(save, GSON.toJson(all), "the rivals", file, failing ? (message, cause) -> {} : errors);
-        failing = !done;
-        return done;
+        return saving.write(
+                save,
+                () -> {
+                    List<Object> all = new ArrayList<>(
+                            rivals.stream().map(JsonRivalStore::saved).toList());
+                    owed.forEach(one -> all.add(new Debt(one.player().value(), one.rival(), one.role(), one.name())));
+                    return GSON.toJson(all);
+                },
+                "the rivals",
+                file);
     }
 
     private static Rival read(JsonElement entry) {

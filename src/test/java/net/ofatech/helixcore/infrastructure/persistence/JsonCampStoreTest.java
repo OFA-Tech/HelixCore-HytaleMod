@@ -412,6 +412,14 @@ class JsonCampStoreTest {
 
         assertThat(store.save(other)).isTrue();
         assertThat(store.save(camp)).isFalse();
+        assertThat(reported).hasSize(1);
+
+        Files.delete(blocked.resolve("in the way"));
+        assertThat(store.delete(camp.id())).isTrue();
+        Path again = folder.resolve(other.id() + ".json");
+        Files.delete(again);
+        Files.createDirectories(again.resolve("in the way"));
+        assertThat(store.save(other)).isFalse();
         assertThat(reported).hasSize(2);
     }
 

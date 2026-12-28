@@ -76,6 +76,11 @@ public interface IndividualStore {
      */
     Map<UUID, Owner> broken();
 
+    /** Whether the latest saves reached the disk. */
+    default boolean kept() {
+        return true;
+    }
+
     boolean save(Individual individual);
 
     /** Ends the record, keeping any gear in that file as waiting items. */

@@ -10,7 +10,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.function.BiConsumer;
-import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.api.SaveFormat;
 
 /** What every save of the mod shares. ControlCore keeps the version number and the copy made before an upgrade. */
@@ -50,15 +49,5 @@ public final class SavedJson {
         } catch (IOException e) {
             errors.accept("Could not remove the empty file " + file, e);
         }
-    }
-
-    /**
-     * @return whether it was saved; if not, {@code errors} was told
-     */
-    static boolean write(Save save, String json, String what, Path file, BiConsumer<String, Throwable> errors) {
-        return save.write(json)
-                .onFailure(error -> errors.accept(
-                        "Could not save " + what + " to " + file, new IllegalStateException(error.code())))
-                .isSuccess();
     }
 }

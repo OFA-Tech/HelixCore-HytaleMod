@@ -47,6 +47,7 @@ public final class JsonIndividualStore implements IndividualStore {
     private final Function<Path, Save> files;
     private final Path folder;
     private final BiConsumer<String, Throwable> errors;
+    private final Saving saving;
     private final Map<UUID, Save> saves = new ConcurrentHashMap<>();
     private final Map<UUID, Owner> broken = new HashMap<>();
     // Ended records, which stay on disk only for the gear still in them.
@@ -78,6 +79,7 @@ public final class JsonIndividualStore implements IndividualStore {
         this.files = files;
         this.folder = folder;
         this.errors = errors;
+        saving = new Saving(errors);
     }
 
     @Override
@@ -343,11 +345,16 @@ public final class JsonIndividualStore implements IndividualStore {
 
     private boolean write(Individual individual, boolean over, Set<Long> moves) {
         UUID id = individual.id();
-        if (!SavedJson.write(save(id), text(individual, over, moves), "a creature", file(id), errors)) {
+        if (!saving.write(save(id), () -> text(individual, over, moves), "a creature", file(id))) {
             return false;
         }
         kept.put(id, new Kept(individual.group(), individual.gear(), Set.copyOf(moves)));
         return true;
+    }
+
+    @Override
+    public boolean kept() {
+        return saving.kept();
     }
 
     @Override
@@ -370,6 +377,7 @@ public final class JsonIndividualStore implements IndividualStore {
         }
         try {
             Files.deleteIfExists(file(id));
+            saving.forget(file(id));
             saves.remove(id);
             kept.remove(id);
             ended.remove(id);

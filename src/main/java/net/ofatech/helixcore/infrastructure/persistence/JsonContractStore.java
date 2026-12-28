@@ -15,7 +15,6 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.api.SaveFormat;
-import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.contract.Contract;
 import net.ofatech.helixcore.domain.model.contract.ItemMove;
 import net.ofatech.helixcore.domain.model.contract.SavedContracts;
@@ -31,13 +30,13 @@ public final class JsonContractStore implements ContractStore {
     private final Save save;
     private final Path file;
     private final BiConsumer<String, Throwable> errors;
+    private final Saving saving;
     /** What could not be read, by list. It is written back, so someone can still repair it. */
     private final Map<String, List<JsonElement>> damaged = new HashMap<>();
 
     private volatile int left;
     private boolean uncopied;
     private volatile String setAside = "";
-    private boolean failureTold;
     private volatile boolean kept = true;
     private volatile boolean unread;
     // Set by load only, and read without the lock: a war is asked about while a write may be under way.
@@ -52,6 +51,7 @@ public final class JsonContractStore implements ContractStore {
         this.save = save;
         this.file = file;
         this.errors = errors;
+        saving = new Saving(errors);
     }
 
     @Override
@@ -131,20 +131,18 @@ public final class JsonContractStore implements ContractStore {
         if (uncopied) {
             return false;
         }
-        JsonObject all = new JsonObject();
-        all.add("contracts", written("contracts", contracts.contracts()));
-        all.add("lists", written("lists", contracts.lists()));
-        all.add("moves", written("moves", contracts.moves()));
-        all.addProperty("lastMove", contracts.lastMove());
-        Result<Void> written = save.write(GSON.toJson(all));
-        kept = written.isSuccess();
-        // A failed save is tried again every few seconds, so it is reported once.
-        if (!kept && !failureTold) {
-            errors.accept(
-                    "Could not save the contracts to " + file,
-                    new IllegalStateException(written.error().code()));
-        }
-        failureTold = !kept;
+        kept = saving.write(
+                save,
+                () -> {
+                    JsonObject all = new JsonObject();
+                    all.add("contracts", written("contracts", contracts.contracts()));
+                    all.add("lists", written("lists", contracts.lists()));
+                    all.add("moves", written("moves", contracts.moves()));
+                    all.addProperty("lastMove", contracts.lastMove());
+                    return GSON.toJson(all);
+                },
+                "the contracts",
+                file);
         return kept;
     }
 

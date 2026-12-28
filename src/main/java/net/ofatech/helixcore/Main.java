@@ -558,6 +558,7 @@ public final class Main extends JavaPlugin {
                 });
         BiConsumer<String, Throwable> errors = (message, error) ->
                 getLogger().at(Level.WARNING).withCause(error).log(message);
+        data.onUnsaved(errors);
         // The level range of a world: packs give one while they load, an admin sets or removes one with a command.
         AreaService areas = new AreaService(
                 saved(saves, "areas.json", SavedJson.FORMAT),

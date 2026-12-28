@@ -87,7 +87,7 @@ public final class JsonAbilityStore implements AbilityStore {
         data.put(
                 player,
                 KEY,
-                GSON.toJson(new Saved(
+                () -> GSON.toJson(new Saved(
                         List.copyOf(abilities.granted()), instances, abilities.slots(), abilities.loadouts())));
     }
 }

@@ -64,6 +64,7 @@ public final class JsonCampStore implements CampStore {
     private final Function<Path, Save> files;
     private final Path folder;
     private final BiConsumer<String, Throwable> errors;
+    private final Saving saving;
     private final Map<UUID, Save> saves = new ConcurrentHashMap<>();
     private final Set<UUID> broken = new HashSet<>();
     // The befriended camps' groups, asked on every hit on a camp member and so without the lock a write holds.
@@ -76,8 +77,6 @@ public final class JsonCampStore implements CampStore {
     private final Listing listing;
     // Set while the folder cannot be listed: when to try again.
     private Instant listAgain;
-    // Set after a failed save, so that a lasting failure is reported once.
-    private boolean failing;
 
     public JsonCampStore(
             Function<Path, Save> files, Path folder, BiConsumer<String, Throwable> errors, InstantSource time) {
@@ -95,6 +94,7 @@ public final class JsonCampStore implements CampStore {
         this.files = files;
         this.folder = folder;
         this.errors = errors;
+        saving = new Saving(errors);
     }
 
     @Override
@@ -190,9 +190,7 @@ public final class JsonCampStore implements CampStore {
         if (camps == null || broken.contains(camp.id())) {
             return false;
         }
-        BiConsumer<String, Throwable> report = failing ? (message, error) -> {} : errors;
-        failing = !SavedJson.write(save(camp.id()), GSON.toJson(camp), "a camp", file(camp.id()), report);
-        if (failing) {
+        if (!saving.write(save(camp.id()), () -> GSON.toJson(camp), "a camp", file(camp.id()))) {
             return false;
         }
         camps.put(camp.id(), camp);
@@ -215,6 +213,7 @@ public final class JsonCampStore implements CampStore {
         }
         try {
             Files.deleteIfExists(file(id));
+            saving.forget(file(id));
             saves.remove(id);
             camps.remove(id);
             ties.remove(id);

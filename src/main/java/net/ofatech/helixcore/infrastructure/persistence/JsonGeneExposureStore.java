@@ -39,6 +39,6 @@ public final class JsonGeneExposureStore implements GeneExposureStore {
 
     @Override
     public boolean save(PlayerId player, GeneExposure exposure) {
-        return data.put(player, KEY, GSON.toJson(exposure));
+        return data.put(player, KEY, () -> GSON.toJson(exposure));
     }
 }

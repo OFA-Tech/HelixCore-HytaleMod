@@ -21,6 +21,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.controlcore.domain.result.Result;
@@ -1005,6 +1006,28 @@ class AdoptedCreatureTest {
                 camp,
                 null,
                 List.of(item));
+    }
+
+    @Test
+    void anAdoptionTheFileRefusesByThrowingSaysSoAndLeavesNothing(@org.junit.jupiter.api.io.TempDir Path folder) {
+        var saves = new TestSaves();
+        var store = new JsonIndividualStore(
+                file -> throwingOnWrite(saves.file(file, JsonIndividualStore.FORMAT)), folder, (text, e) -> {});
+        var service = withRecords(store);
+
+        assertThat(code(service.adopt(boar(), ANA))).isEqualTo("Individual.NotSaved");
+        assertThat(service.saved()).isFalse();
+        assertThat(service.all()).isEmpty();
+    }
+
+    private static Save throwingOnWrite(Save real) {
+        return (Save) java.lang.reflect.Proxy.newProxyInstance(
+                Save.class.getClassLoader(), new Class<?>[] {Save.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("write")) {
+                        throw new IllegalStateException("cannot write");
+                    }
+                    return method.invoke(real, args);
+                });
     }
 
     private static JsonIndividualStore diskRecords(Path folder) {

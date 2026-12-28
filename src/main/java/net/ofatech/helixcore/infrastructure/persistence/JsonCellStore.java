@@ -17,13 +17,13 @@ public final class JsonCellStore implements CellStore {
 
     private final Save save;
     private final BiConsumer<String, Throwable> errors;
+    private final Saving saving;
     private boolean broken;
-    // Set after a failed save, so that a lasting failure is reported once.
-    private boolean failing;
 
     public JsonCellStore(Save save, BiConsumer<String, Throwable> errors) {
         this.save = save;
         this.errors = errors;
+        saving = new Saving(errors);
     }
 
     @Override
@@ -47,12 +47,6 @@ public final class JsonCellStore implements CellStore {
         if (broken) {
             return false;
         }
-        var written = save.write(GSON.toJson(cells));
-        if (!failing) {
-            written.onFailure(
-                    error -> errors.accept("Could not save the camp cells", new IllegalStateException(error.code())));
-        }
-        failing = !written.isSuccess();
-        return !failing;
+        return saving.write(save, () -> GSON.toJson(cells), "the camp cells", null);
     }
 }

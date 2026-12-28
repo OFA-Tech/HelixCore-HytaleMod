@@ -20,7 +20,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.api.SaveFormat;
-import net.ofatech.controlcore.domain.result.Result;
 import net.ofatech.helixcore.domain.model.group.Faction;
 import net.ofatech.helixcore.domain.model.group.Group;
 import net.ofatech.helixcore.domain.model.group.Relation;
@@ -46,6 +45,7 @@ public final class JsonGroupStore implements GroupStore {
     private final Save save;
     private final Path file;
     private final BiConsumer<String, Throwable> errors;
+    private final Saving saving;
     /** Entries that could not be read. They are written back, so someone can still repair them. */
     private final List<JsonElement> damagedGroups = new ArrayList<>();
 
@@ -72,7 +72,6 @@ public final class JsonGroupStore implements GroupStore {
     // Whether the file could be neither read nor copied, so that writing over it would lose it.
     private boolean uncopied;
     private volatile String setAside = "";
-    private boolean failureTold;
     private volatile boolean kept = true;
 
     /**
@@ -84,6 +83,7 @@ public final class JsonGroupStore implements GroupStore {
         this.save = save;
         this.file = file;
         this.errors = errors;
+        saving = new Saving(errors);
     }
 
     @Override
@@ -317,35 +317,33 @@ public final class JsonGroupStore implements GroupStore {
         if (uncopied) {
             return;
         }
-        JsonObject all = new JsonObject();
-        all.add("groups", list(groups.groups(), damagedGroups));
-        all.add("relations", list(groups.relations(), keptRelations));
-        // A player who is no longer waiting has been released.
-        keptWaiting
-                .keySet()
-                .removeIf(key -> uuid(key)
-                        .filter(player -> !groups.waiting().containsKey(player))
-                        .isPresent());
-        JsonObject waits = GSON.toJsonTree(groups.waiting()).getAsJsonObject();
-        keptWaiting.forEach(waits::add);
-        all.add("waiting", waits);
-        all.add("factions", list(groups.factions(), keptFactions));
-        all.add(
-                "endedLeaders",
-                list(
-                        groups.endedLeaders().entrySet().stream()
-                                .map(entry -> new EndedLeader(entry.getKey(), entry.getValue()))
-                                .toList(),
-                        keptEndedLeaders));
-        Result<Void> written = save.write(GSON.toJson(all));
-        kept = written.isSuccess();
-        // Groups are saved at every change, so a save that keeps failing is reported once.
-        if (!kept && !failureTold) {
-            errors.accept(
-                    "Could not save the groups to " + file,
-                    new IllegalStateException(written.error().code()));
-        }
-        failureTold = !kept;
+        kept = saving.write(
+                save,
+                () -> {
+                    JsonObject all = new JsonObject();
+                    all.add("groups", list(groups.groups(), damagedGroups));
+                    all.add("relations", list(groups.relations(), keptRelations));
+                    // A player who is no longer waiting has been released.
+                    keptWaiting
+                            .keySet()
+                            .removeIf(key -> uuid(key)
+                                    .filter(player -> !groups.waiting().containsKey(player))
+                                    .isPresent());
+                    JsonObject waits = GSON.toJsonTree(groups.waiting()).getAsJsonObject();
+                    keptWaiting.forEach(waits::add);
+                    all.add("waiting", waits);
+                    all.add("factions", list(groups.factions(), keptFactions));
+                    all.add(
+                            "endedLeaders",
+                            list(
+                                    groups.endedLeaders().entrySet().stream()
+                                            .map(entry -> new EndedLeader(entry.getKey(), entry.getValue()))
+                                            .toList(),
+                                    keptEndedLeaders));
+                    return GSON.toJson(all);
+                },
+                "the groups",
+                file);
     }
 
     // As unread(), for the load, which has not published yet.

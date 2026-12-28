@@ -17,11 +17,13 @@ public final class JsonMaximumStore implements MaximumStore {
     private final Save save;
     private final Path file;
     private final BiConsumer<String, Throwable> errors;
+    private final Saving saving;
 
     public JsonMaximumStore(Save save, Path file, BiConsumer<String, Throwable> errors) {
         this.save = save;
         this.file = file;
         this.errors = errors;
+        saving = new Saving(errors);
     }
 
     @Override
@@ -41,6 +43,6 @@ public final class JsonMaximumStore implements MaximumStore {
 
     @Override
     public synchronized boolean save(Collection<Leveling.Maximum> maximums) {
-        return SavedJson.write(save, GSON.toJson(maximums), "the attribute values", file, errors);
+        return saving.write(save, () -> GSON.toJson(maximums), "the attribute values", file);
     }
 }

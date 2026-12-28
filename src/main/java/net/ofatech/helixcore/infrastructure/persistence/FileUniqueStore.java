@@ -28,11 +28,13 @@ public final class FileUniqueStore implements UniqueStore {
     private final Save save;
     private final Path file;
     private final BiConsumer<String, Throwable> errors;
+    private final Saving saving;
 
     public FileUniqueStore(Save save, Path file, BiConsumer<String, Throwable> errors) {
         this.save = save;
         this.file = file;
         this.errors = errors;
+        saving = new Saving(errors);
     }
 
     @Override
@@ -61,7 +63,7 @@ public final class FileUniqueStore implements UniqueStore {
         List<Held> held = holders.entrySet().stream()
                 .flatMap(entry -> entry.getValue().stream().map(holder -> new Held(entry.getKey(), holder)))
                 .toList();
-        SavedJson.write(save, GSON.toJson(held), "who holds what", file, errors);
+        saving.write(save, () -> GSON.toJson(held), "who holds what", file);
     }
 
     private static String fromLines(String text) {

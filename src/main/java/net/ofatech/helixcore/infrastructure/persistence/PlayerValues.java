@@ -1,10 +1,15 @@
 package net.ofatech.helixcore.infrastructure.persistence;
 
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.ofatech.controlcore.api.Save;
 import net.ofatech.controlcore.domain.model.PlayerId;
 
@@ -24,6 +29,9 @@ public final class PlayerValues {
     // Values that could not be read and have no copy: saving them would destroy the only one there is.
     private final Set<String> uncopied = ConcurrentHashMap.newKeySet();
     private volatile BiConsumer<PlayerId, String> unread = (player, what) -> {};
+    private volatile BiConsumer<String, Throwable> unsaved = (what, error) -> {};
+    // Per value, the players whose latest save of it failed.
+    private final Map<String, Set<UUID>> behind = new HashMap<>();
 
     /**
      * @param saves opens a player's value
@@ -42,6 +50,9 @@ public final class PlayerValues {
     /** @return whether every value the mod uses for this player can be saved */
     public boolean keeps(PlayerId player) {
         return keys.stream().allMatch(key -> {
+            if (behind(player, key)) {
+                return false;
+            }
             if (uncopied.contains(player.value() + "|" + key)) {
                 return false;
             }
@@ -59,13 +70,54 @@ public final class PlayerValues {
         unread = listener;
     }
 
-    boolean put(PlayerId player, String key, String json) {
-        boolean kept = !uncopied.contains(player.value() + "|" + key)
-                && saves.open(player, key).write(json).isSuccess();
-        if (!kept && told.add(player)) {
+    /** @param listener told once when a value stops being saved, until it is saved again for everyone */
+    public void onUnsaved(BiConsumer<String, Throwable> listener) {
+        unsaved = listener;
+    }
+
+    private synchronized boolean behind(PlayerId player, String key) {
+        return behind.getOrDefault(key, Set.of()).contains(player.value());
+    }
+
+    private synchronized void saved(PlayerId player, String key) {
+        Set<UUID> waiting = behind.get(key);
+        if (waiting != null && waiting.remove(player.value()) && waiting.isEmpty()) {
+            behind.remove(key);
+        }
+    }
+
+    private synchronized void failed(PlayerId player, String key, Throwable cause) {
+        if (!behind.containsKey(key)) {
+            unsaved.accept("Could not save " + key + " for " + player.value(), cause);
+        }
+        behind.computeIfAbsent(key, k -> new HashSet<>()).add(player.value());
+    }
+
+    boolean put(PlayerId player, String key, Supplier<String> json) {
+        if (uncopied.contains(player.value() + "|" + key)) {
+            tell(player);
+            return false;
+        }
+        Throwable cause;
+        try {
+            var written = saves.open(player, key).write(json.get());
+            if (written.isSuccess()) {
+                saved(player, key);
+                return true;
+            }
+            cause = new IllegalStateException(written.error().code());
+        } catch (Exception | LinkageError e) {
+            cause = e;
+        }
+        failed(player, key, cause);
+        tell(player);
+        return false;
+    }
+
+    private void tell(PlayerId player) {
+        if (told.add(player)) {
             refused.accept(player);
         }
-        return kept;
     }
 
     /** Keeps JSON that does not hold what it should, under a name of its own, before anything is saved over it. */
@@ -102,5 +154,9 @@ public final class PlayerValues {
      */
     public void forget(PlayerId player) {
         told.remove(player);
+        synchronized (this) {
+            behind.values().forEach(waiting -> waiting.remove(player.value()));
+            behind.values().removeIf(Set::isEmpty);
+        }
     }
 }

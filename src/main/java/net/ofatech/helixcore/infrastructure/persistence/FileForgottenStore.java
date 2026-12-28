@@ -22,11 +22,13 @@ public final class FileForgottenStore implements ForgottenStore {
     private final Save save;
     private final Path file;
     private final BiConsumer<String, Throwable> errors;
+    private final Saving saving;
 
     public FileForgottenStore(Save save, Path file, BiConsumer<String, Throwable> errors) {
         this.save = save;
         this.file = file;
         this.errors = errors;
+        saving = new Saving(errors);
     }
 
     @Override
@@ -52,6 +54,6 @@ public final class FileForgottenStore implements ForgottenStore {
         List<Forgotten> all = forgotten.entrySet().stream()
                 .map(entry -> new Forgotten(entry.getKey(), entry.getValue().toString()))
                 .toList();
-        SavedJson.write(save, GSON.toJson(all), "whom creatures were told to forget", file, errors);
+        saving.write(save, () -> GSON.toJson(all), "whom creatures were told to forget", file);
     }
 }

@@ -121,17 +121,19 @@ class PlayerValuesTest {
 
         data.keepBroken(ANA, "skills", "original");
 
-        assertThat(data.put(ANA, "skills", "new")).isFalse();
-        assertThat(data.put(ANA, "skills", "newer")).isFalse();
+        assertThat(data.put(ANA, "skills", () -> "new")).isFalse();
+        assertThat(data.put(ANA, "skills", () -> "newer")).isFalse();
         assertThat(saved.get("skills")).isEqualTo("original");
-        assertThat(data.put(ANA, "energies", "fine")).as("only that value").isTrue();
+        assertThat(data.put(ANA, "energies", () -> "fine"))
+                .as("only that value")
+                .isTrue();
         assertThat(refused).containsExactly(ANA);
         assertThat(unread).containsExactly(ANA);
 
         // The next look finds room for the copy.
         copiesFail = false;
         data.keepBroken(ANA, "skills", "original");
-        assertThat(data.put(ANA, "skills", "new")).isTrue();
+        assertThat(data.put(ANA, "skills", () -> "new")).isTrue();
     }
 
     @Test
@@ -146,7 +148,7 @@ class PlayerValuesTest {
         data.keepBroken(ANA, "skills", "original");
 
         assertThat(unread).containsExactly(ANA);
-        assertThat(data.put(ANA, "skills", "new")).isFalse();
+        assertThat(data.put(ANA, "skills", () -> "new")).isFalse();
         assertThat(saved.get("skills")).isEqualTo("original");
     }
 
@@ -155,11 +157,12 @@ class PlayerValuesTest {
         saved.put("skills", "original");
         copiesFail = true;
         data.keepBroken(ANA, "skills", "original");
-        data.put(ANA, "skills", "new");
+        data.put(ANA, "skills", () -> "new");
 
         data.forget(ANA);
 
-        assertThat(data.put(ANA, "skills", "a save that was still on its way")).isFalse();
+        assertThat(data.put(ANA, "skills", () -> "a save that was still on its way"))
+                .isFalse();
         assertThat(saved.get("skills")).isEqualTo("original");
         assertThat(refused).containsExactly(ANA, ANA);
     }

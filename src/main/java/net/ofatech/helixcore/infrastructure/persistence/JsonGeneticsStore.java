@@ -32,6 +32,7 @@ public final class JsonGeneticsStore implements GeneticsStore {
     private final Save index;
     private final Path file;
     private final BiConsumer<String, Throwable> errors;
+    private final Saving saving;
     // Who was sired by whom, so that offline players are found without reading everyone each time.
     private final Map<UUID, Set<UUID>> sired = new HashMap<>();
     private boolean scanned;
@@ -47,6 +48,7 @@ public final class JsonGeneticsStore implements GeneticsStore {
         this.index = index;
         this.file = file;
         this.errors = errors;
+        saving = new Saving(errors);
         if (index != null) {
             SavedJson.dropEmpty(file, errors);
             index.read().ifPresent(this::readIndex);
@@ -68,7 +70,7 @@ public final class JsonGeneticsStore implements GeneticsStore {
 
     private void writeIndex() {
         if (index != null) {
-            SavedJson.write(index, GSON.toJson(new Index(scanned, sired)), "who sired whom", file, errors);
+            saving.write(index, () -> GSON.toJson(new Index(scanned, sired)), "who sired whom", file);
         }
     }
 
@@ -151,7 +153,7 @@ public final class JsonGeneticsStore implements GeneticsStore {
         data.put(
                 player,
                 KEY,
-                GSON.toJson(new Saved(
+                () -> GSON.toJson(new Saved(
                         genome,
                         expression,
                         List.copyOf(state.revealed()),

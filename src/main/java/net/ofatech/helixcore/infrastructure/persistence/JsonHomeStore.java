@@ -18,11 +18,13 @@ public final class JsonHomeStore implements HomeStore {
     private final Save save;
     private final Path file;
     private final BiConsumer<String, Throwable> errors;
+    private final Saving saving;
 
     public JsonHomeStore(Save save, Path file, BiConsumer<String, Throwable> errors) {
         this.save = save;
         this.file = file;
         this.errors = errors;
+        saving = new Saving(errors);
     }
 
     @Override
@@ -42,7 +44,7 @@ public final class JsonHomeStore implements HomeStore {
 
     @Override
     public synchronized void save(Collection<Home> homes) {
-        SavedJson.write(
-                save, GSON.toJson(homes.stream().filter(Objects::nonNull).toList()), "the homes", file, errors);
+        saving.write(
+                save, () -> GSON.toJson(homes.stream().filter(Objects::nonNull).toList()), "the homes", file);
     }
 }
