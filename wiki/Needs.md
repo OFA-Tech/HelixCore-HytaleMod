@@ -48,6 +48,7 @@ bar and then drowns the player, exactly as it does under water; where it is yes 
 Air is a mix of gases, each a share from 0 to 1. `Air.EARTH` is nitrogen 0.7808, oxygen 0.2095, argon 0.00934 and
 carbon-dioxide 0.00042, and it is the air everywhere unless you say otherwise. With ScienceCore 0.3.1 or newer these
 numbers come from ScienceCore.
+A `Breath` meant for normal air asks for 0.2 oxygen or less: asking for 0.21 or more cannot be met there.
 
 A `Breath` says what a body must find in the air. A player has it while the trait with the same id is above zero,
 so a race gives it through a gene:
