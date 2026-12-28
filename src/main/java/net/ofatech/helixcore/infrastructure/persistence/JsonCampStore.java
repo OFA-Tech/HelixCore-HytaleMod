@@ -1,7 +1,6 @@
 package net.ofatech.helixcore.infrastructure.persistence;
 
 import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.TypeAdapter;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonWriter;
@@ -39,7 +38,8 @@ public final class JsonCampStore implements CampStore {
     public static final SaveFormat FORMAT =
             SaveFormat.version(4).upgrade(1, old -> old).upgrade(2, old -> old).upgrade(3, old -> old);
 
-    private static final Gson GSON = new GsonBuilder()
+    private static final Gson GSON = SavedJson.GSON
+            .newBuilder()
             .registerTypeAdapter(
                     Duration.class,
                     new TypeAdapter<Duration>() {

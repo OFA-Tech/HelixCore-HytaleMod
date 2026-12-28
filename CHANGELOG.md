@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: on a real server no creature record could be saved or read, so camps stayed half-founded and named or
+  adopted creatures were not kept. A camp left half-founded is finished at the next start.
 - Repeating quests changed, **also for routines with `every` that packs already use**: a quest finished but not
   claimed when it starts over is now claimed for you (before, the reward was lost); being away for a whole period
   costs no penalty (before, one on return); what a quest `gives` now stays after it starts over (before, it was

@@ -18,7 +18,7 @@ public final class JsonConstructStore implements ConstructStore {
     /** Version 0 was a text file: six values a line, with tabs between them. */
     public static final SaveFormat FORMAT = SaveFormat.version(1).upgrade(0, JsonConstructStore::fromLines);
 
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = SavedJson.GSON;
 
     private final Save save;
     private final Path file;

@@ -26,7 +26,7 @@ import net.ofatech.helixcore.domain.ports.GeneticsStore;
 public final class JsonGeneticsStore implements GeneticsStore {
 
     private static final String KEY = "genetics";
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = SavedJson.GSON;
 
     private final PlayerValues data;
     private final Save index;

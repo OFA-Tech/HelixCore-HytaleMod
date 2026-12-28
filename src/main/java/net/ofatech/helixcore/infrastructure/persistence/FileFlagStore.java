@@ -12,7 +12,7 @@ import net.ofatech.helixcore.domain.ports.FlagStore;
 /** Keeps the server's flags in one file in the mod's data folder. */
 public final class FileFlagStore implements FlagStore {
 
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = SavedJson.GSON;
 
     /** Version 0 was a text file with one flag a line. */
     public static final SaveFormat FORMAT = SaveFormat.version(1)

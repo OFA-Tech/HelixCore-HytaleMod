@@ -12,7 +12,7 @@ import net.ofatech.helixcore.domain.ports.MaximumStore;
 /** Keeps what admins set attributes to give at their maximum in one JSON file in the mod's data folder. */
 public final class JsonMaximumStore implements MaximumStore {
 
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = SavedJson.GSON;
 
     private final Save save;
     private final Path file;

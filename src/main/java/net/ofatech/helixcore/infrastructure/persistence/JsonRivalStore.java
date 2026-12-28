@@ -49,7 +49,7 @@ public final class JsonRivalStore implements RivalStore {
 
     private record Debt(UUID owedTo, UUID rival, String role, String name) {}
 
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = SavedJson.GSON;
 
     private final Save save;
     private final Path file;
