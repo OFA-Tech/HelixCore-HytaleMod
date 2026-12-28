@@ -14,7 +14,7 @@ import net.ofatech.helixcore.domain.model.group.Relation;
 /** The steps that bring an older {@code groups.json} up to date. */
 final class GroupUpgrades {
 
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = SavedJson.GSON;
 
     private GroupUpgrades() {}
 

@@ -13,7 +13,7 @@ public final class JsonShippedRaces {
 
     public static final SaveFormat FORMAT = SaveFormat.version(1);
 
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = SavedJson.GSON;
 
     private JsonShippedRaces() {}
 

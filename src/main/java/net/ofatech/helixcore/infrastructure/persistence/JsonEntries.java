@@ -14,7 +14,7 @@ import net.ofatech.controlcore.api.Save;
 /** Reads a saved list one entry at a time, so a damaged one does not take the others with it. */
 final class JsonEntries {
 
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = SavedJson.GSON;
 
     private JsonEntries() {}
 

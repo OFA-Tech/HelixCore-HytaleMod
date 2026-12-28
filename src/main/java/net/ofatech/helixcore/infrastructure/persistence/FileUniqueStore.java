@@ -23,7 +23,7 @@ public final class FileUniqueStore implements UniqueStore {
     /** Version 0 was a text file: a power's id, a tab, its holder. */
     public static final SaveFormat FORMAT = SaveFormat.version(1).upgrade(0, FileUniqueStore::fromLines);
 
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = SavedJson.GSON;
 
     private final Save save;
     private final Path file;

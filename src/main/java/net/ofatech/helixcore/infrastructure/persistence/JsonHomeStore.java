@@ -13,7 +13,7 @@ import net.ofatech.helixcore.domain.ports.HomeStore;
 /** Keeps the homes in one JSON file in the mod's data folder. */
 public final class JsonHomeStore implements HomeStore {
 
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = SavedJson.GSON;
 
     private final Save save;
     private final Path file;

@@ -10,7 +10,7 @@ import net.ofatech.helixcore.domain.ports.GeneExposureStore;
 public final class JsonGeneExposureStore implements GeneExposureStore {
 
     private static final String KEY = "gene-exposure";
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = SavedJson.GSON;
 
     private final PlayerValues data;
 

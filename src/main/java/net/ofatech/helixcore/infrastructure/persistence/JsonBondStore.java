@@ -12,7 +12,7 @@ import net.ofatech.helixcore.domain.ports.BondStore;
 /** Keeps the bonds between players in one JSON file in the mod's data folder. */
 public final class JsonBondStore implements BondStore {
 
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = SavedJson.GSON;
 
     private final Save save;
     private boolean failing;

@@ -17,7 +17,7 @@ public final class FileForgottenStore implements ForgottenStore {
 
     private record Forgotten(UUID player, String at) {}
 
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = SavedJson.GSON;
 
     private final Save save;
     private final Path file;

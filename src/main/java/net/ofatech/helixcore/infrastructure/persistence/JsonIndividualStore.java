@@ -41,7 +41,7 @@ public final class JsonIndividualStore implements IndividualStore {
             .upgrade(5, old -> old)
             .upgrade(6, old -> old);
 
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = SavedJson.GSON;
     private static final String JSON = ".json";
 
     private final Function<Path, Save> files;

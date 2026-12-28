@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: on a real server no creature record could be saved or read, so camps stayed half-founded and named or
+  adopted creatures were not kept. A camp left half-founded is finished at the next start.
+
 - A Trork can unlock a human-like form for one skill point in the new Heritage skill tree, and switch with
   `/hx-human`. Switching waits 30 seconds between uses. If a respec takes the unlock back, you return to your
   true form.

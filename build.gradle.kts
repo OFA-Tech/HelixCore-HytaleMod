@@ -86,8 +86,9 @@ dependencies {
     testImplementation("net.ofatech:sciencecore:${prop("sciencecore_version")}")
 
     // Shipped by the Hytale server, so it is not bundled.
-    compileOnly("com.google.code.gson:gson:2.14.0")
-    testImplementation("com.google.code.gson:gson:2.14.0")
+    // The server's own version, held there: 2.14.0 writes an Instant and the server's Gson cannot.
+    compileOnly("com.google.code.gson:gson:2.13.2")
+    testImplementation("com.google.code.gson:gson") { version { strictly("2.13.2") } }
 
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")

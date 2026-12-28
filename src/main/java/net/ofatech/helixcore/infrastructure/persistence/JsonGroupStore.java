@@ -41,7 +41,7 @@ public final class JsonGroupStore implements GroupStore {
             .upgrade(2, old -> old)
             .upgrade(3, old -> old);
 
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = SavedJson.GSON;
 
     private final Save save;
     private final Path file;

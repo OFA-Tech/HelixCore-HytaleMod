@@ -14,7 +14,7 @@ import net.ofatech.helixcore.domain.ports.StateStore;
  */
 public final class JsonStateStore<T> implements StateStore<T> {
 
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = SavedJson.GSON;
 
     private final PlayerValues data;
     private final String key;

@@ -26,7 +26,7 @@ public final class JsonContractStore implements ContractStore {
 
     public static final SaveFormat FORMAT = SaveFormat.version(2).upgrade(1, old -> old);
 
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = SavedJson.GSON;
 
     private final Save save;
     private final Path file;

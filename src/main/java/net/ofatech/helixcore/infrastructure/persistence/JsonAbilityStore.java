@@ -17,7 +17,7 @@ import net.ofatech.helixcore.domain.ports.AbilityStore;
 public final class JsonAbilityStore implements AbilityStore {
 
     private static final String KEY = "abilities";
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = SavedJson.GSON;
 
     private final PlayerValues data;
 
