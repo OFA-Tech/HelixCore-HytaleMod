@@ -170,7 +170,7 @@ public final class HytaleWheel {
                     draw(commands, events, next, look);
                     sendUpdate(commands, events, false);
                 }
-            } catch (RuntimeException e) {
+            } catch (Throwable e) {
                 errors.accept("The skill wheel of " + playerRef.getUsername() + " failed on " + event.action, e);
                 close();
             }

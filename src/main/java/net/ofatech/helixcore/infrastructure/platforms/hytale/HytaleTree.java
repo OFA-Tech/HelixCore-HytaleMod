@@ -144,7 +144,7 @@ public final class HytaleTree {
                 UIEventBuilder events = new UIEventBuilder();
                 draw(commands, events, session.act(event.action), look);
                 sendUpdate(commands, events, false);
-            } catch (RuntimeException e) {
+            } catch (Throwable e) {
                 errors.accept("The skill tree of " + playerRef.getUsername() + " failed on " + event.action, e);
                 close();
             }

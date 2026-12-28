@@ -177,7 +177,7 @@ public final class HytaleRacePicker {
                     draw(commands, events, session.view(), look.layout("RaceRow.ui"), look.layout("RaceLine.ui"));
                     sendUpdate(commands, events, false);
                 }
-            } catch (RuntimeException e) {
+            } catch (Throwable e) {
                 errors.accept("The race picker of " + playerRef.getUsername() + " failed on " + event.option, e);
                 close();
             }

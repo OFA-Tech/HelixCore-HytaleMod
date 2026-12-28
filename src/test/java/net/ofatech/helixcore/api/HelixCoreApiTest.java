@@ -44,4 +44,11 @@ class HelixCoreApiTest {
         assertThat(main.substring(shutdown, main.indexOf("\n    }", shutdown)))
                 .contains("HelixCoreApi.Holder.publish(null);");
     }
+
+    // What the looks then do with it is HudLooksTest.
+    @Test
+    void theThemeAModGivesReachesTheLooks() throws IOException {
+        assertThat(Files.readString(Path.of("src/main/java/net/ofatech/helixcore/Main.java")))
+                .containsPattern("public void theme\\(Theme next\\) \\{\\s*hudLooks\\.fallback\\(next\\);");
+    }
 }

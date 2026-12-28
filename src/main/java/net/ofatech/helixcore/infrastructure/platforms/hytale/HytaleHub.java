@@ -148,7 +148,7 @@ public final class HytaleHub {
                     Droppable.drop(next.work());
                     throw unsent;
                 }
-            } catch (RuntimeException e) {
+            } catch (Throwable e) {
                 errors.accept("The hub of " + playerRef.getUsername() + " failed on " + event.action, e);
                 dismissed = true;
                 close();

@@ -131,7 +131,7 @@ public final class HytaleDrill {
                     return;
                 }
                 send(session.act(action));
-            } catch (RuntimeException e) {
+            } catch (Throwable e) {
                 errors.accept("The drill of " + playerRef.getUsername() + " failed", e);
                 open.remove(playerRef.getUuid(), this);
                 close();

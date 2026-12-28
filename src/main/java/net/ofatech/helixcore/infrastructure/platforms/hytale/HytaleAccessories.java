@@ -139,7 +139,7 @@ public final class HytaleAccessories {
                         store,
                         moved == null || moved.isSuccess() ? help() : Refusals.said(player, moved.error()));
                 sendUpdate(commands, new UIEventBuilder(), false);
-            } catch (RuntimeException e) {
+            } catch (Throwable e) {
                 errors.accept("The accessories of " + playerRef.getUsername() + " failed", e);
                 close();
             }
