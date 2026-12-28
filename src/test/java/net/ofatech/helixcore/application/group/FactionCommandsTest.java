@@ -180,6 +180,18 @@ class FactionCommandsTest {
     }
 
     @Test
+    void showingAGroupAgainEndsTheSecret() {
+        String coven = groups.create(CY, "coven", "Night Coven").value().id();
+        groups.invite(CY, coven, ANA);
+        groups.accept(ANA, coven);
+        commands.hide(ANA, "Night Coven", true);
+
+        assertThat(commands.hide(ANA, "Night Coven", false))
+                .isEqualTo("Everybody can see that you are in Night Coven now.");
+        assertThat(groups.find(coven).orElseThrow().hidden()).isEmpty();
+    }
+
+    @Test
     void onlySecretGroupsThePlayerNeitherLeadsNorHasAsMainCanBeHidden() {
         String coven = groups.create(CY, "coven", "Night Coven").value().id();
         groups.invite(CY, coven, ANA);

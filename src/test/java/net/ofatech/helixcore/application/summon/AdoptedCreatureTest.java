@@ -1767,6 +1767,21 @@ class AdoptedCreatureTest {
     }
 
     @Test
+    void aCreatureAdoptedForNobodyHasNoOwner() {
+        NameCommands names = names();
+        UUID body = boar();
+        lookedAt = body;
+
+        names.adopt(BO, "nobody", null);
+        names.adopt(BO, "nobody", null);
+
+        assertThat(files.values()).singleElement().satisfies(one -> {
+            assertThat(one.body()).isEqualTo(body);
+            assertThat(one.owner()).isNull();
+        });
+    }
+
+    @Test
     void aShownCreatureThatChangedIsShownAgainBeforeItIsAdopted() {
         NameCommands names = names();
         UUID body = boar();

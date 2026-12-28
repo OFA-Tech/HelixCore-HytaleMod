@@ -49,6 +49,7 @@ class HelixCommandsTest {
     private final Map<String, BiFunction<PlayerId, List<String>, String>> handlers = new HashMap<>();
     private final Map<String, String> permissions = new HashMap<>();
     private AbilityService abilities;
+    private GeneticsService genetics;
 
     private static <T> StateStore<T> memory(T empty) {
         Map<PlayerId, T> saved = new HashMap<>();
@@ -108,7 +109,7 @@ class HelixCommandsTest {
         PowerService powers = new PowerService(TestTables.fresh(), abilities, (player, values) -> {});
         powersLater[0] = powers;
         StateStore<GeneticState> geneticState = memory(GeneticState.EMPTY);
-        GeneticsService genetics = new GeneticsService(
+        genetics = new GeneticsService(
                 TestTables.fresh(),
                 new GeneticsStore() {
                     @Override
@@ -238,6 +239,61 @@ class HelixCommandsTest {
         assertThat(run("hx-heir", "Ana", "Nobody")).isEqualTo("Both parents must be online.");
         assertThat(run("hx-heir", "Ana", "Bo")).contains("child of Ana and Bo");
         assertThat(run("hx-genome")).startsWith("demo:vampirism ");
+    }
+
+    @Test
+    void mutatingRewritesBothCopiesOfTheGene() {
+        run("hx-race", "demo:vampire");
+        run("hx-gene-mutate", "demo:vampirism", "vampire", "vampire");
+
+        assertThat(run("hx-genome")).isEqualTo("demo:vampirism vampire/vampire ACTIVE");
+    }
+
+    @Test
+    void revealingMakesADormantGeneKnown() {
+        run("hx-race", "demo:vampire");
+        run("hx-gene-express", "demo:vampirism", "dormant");
+        assertThat(genetics.visibleGenes(ANA)).isEmpty();
+
+        run("hx-gene-reveal", "demo:vampirism");
+
+        assertThat(genetics.visibleGenes(ANA)).containsExactly("demo:vampirism");
+    }
+
+    @Test
+    void aTransmittedGeneReachesTheOtherPlayer() {
+        run("hx-race", "demo:vampire");
+
+        run("hx-transmit", "Bo", "demo:vampirism");
+
+        assertThat(genetics.of(BO).genome().pairs()).containsKey("demo:vampirism");
+    }
+
+    @Test
+    void aChildGetsGenesOfBothParents() {
+        genetics.register(Gene.of("demo:gills", new Allele("gills", 1, List.of()), new Allele("none", 0, List.of())));
+        genetics.register(new Race("demo:fish", "Fish", Map.of("demo:gills", new Race.Fixed("gills", "gills"))));
+        run("hx-race", "demo:vampire");
+        handlers.get("hx-race").apply(BO, List.of("demo:fish"));
+
+        run("hx-heir", "Ana", "Bo");
+
+        assertThat(genetics.of(ANA).genome().pairs()).containsKeys("demo:vampirism", "demo:gills");
+    }
+
+    @Test
+    void givenSkillPointsAreAdded() {
+        run("hx-points", "2");
+        assertThat(run("hx-points", "3")).isEqualTo("You have 5 skill points");
+    }
+
+    @Test
+    void slottingPutsTheAbilityInThatSlot() {
+        run("hx-grant", "demo:bite");
+
+        run("hx-slot", "2", "demo:bite");
+
+        assertThat(abilities.of(ANA).slots()).containsExactly(Map.entry(2, "demo:bite"));
     }
 
     @Test

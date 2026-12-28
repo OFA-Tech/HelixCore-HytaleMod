@@ -86,6 +86,15 @@ class ContractCommandsTest {
     }
 
     @Test
+    void aPeaceOfferAsksEachSideForItsOwnDeposit() {
+        world.peace("Gem:2", "Gem:1");
+
+        assertThat(world.latest().offer().owed())
+                .extracting(o -> o.side() + " " + o.part() + " " + o.count() + " " + o.itemId())
+                .containsExactlyInAnyOrder("PAYER DEPOSIT 2 Gem", "DOER DEPOSIT 1 Gem");
+    }
+
+    @Test
     void whatIsWrittenWrongMakesNoOffer() {
         assertThat(commands.delivery(ANA, BO, "Bo", "Nope:3", "Gold:1", "7", "", ""))
                 .contains("no item Nope");

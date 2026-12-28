@@ -1,6 +1,6 @@
 # HelixCore feature check, 2026-12-27
 
-Mutation-checked on `feat/bestiary-guide`: Commands (124 proven) and Screens and buttons (127 proven); proof required the named test to fail an assertion. ControlCore 0.30.0 rows were unavailable on this branch.
+Mutation-checked on `feat/bestiary-guide`: Commands (133 proven) and Screens and buttons (127 proven); proof required the named test to fail an assertion. ControlCore 0.30.0 rows were unavailable on this branch.
 
 Taken from the code on `feat/controlcore-0.30-buttons` (everything on `feat/bestiary-guide`, plus the ControlCore 0.30.0
 work). Rows that exist only with ControlCore 0.30.0 are on that local branch. The in-game column is for the lead.
@@ -66,7 +66,7 @@ Each was seen to fail in a test first.
 | /hx-absent-release | `/hx-absent-release <player-uuid> Tusk` (ofatech.helixcore.admin) | Same release by owner ID. | `AdoptedCreatureTest#anAdminReleasesForAnAbsentOwnerWhateverTheKindSays` | not tested | |
 | /hx-accessories | `/hx-accessories` | Opens the accessories page. | none | not tested | |
 | /hx-adopt | `/hx-adopt Ana` (ofatech.helixcore.admin) | Aim at creature; preview and repeat within 30s to adopt for Ana. | `AdoptedCreatureTest#aShownCreatureThatChangedIsShownAgainBeforeItIsAdopted` | not tested | |
-| /hx-adopt | `/hx-adopt nobody` (ofatech.helixcore.admin) | Aim at creature and confirm to adopt it without an owner. | none | not tested | |
+| /hx-adopt | `/hx-adopt nobody` (ofatech.helixcore.admin) | Aim at creature and confirm to adopt it without an owner. | `AdoptedCreatureTest#aCreatureAdoptedForNobodyHasNoOwner` | not tested | |
 | /hx-adopt | `/hx-adopt <player-uuid>` (ofatech.helixcore.admin) | Aim and confirm adoption for the specified player ID. | none | not tested | |
 | /hx-adopted | `/hx-adopted` (ofatech.helixcore.admin) | Lists ownerless adopted creatures. | `AdoptedCreatureTest#anAdminListsAndReleasesTheOwnerlessAskingTwice` | not tested | |
 | /hx-adopted-give | `/hx-adopted-give Tusk Bo` (ofatech.helixcore.admin) | Confirms direct transfer to Bo if no player owns it. | `AdoptedCreatureTest#anAdminHandsOverOnlyWhatNoPlayerOwns` (recipient handler) | not tested | |
@@ -135,7 +135,7 @@ Each was seen to fail in a test first.
 | /hx-contract-peace | `/hx-contract-peace Bo 3 --deposit=Gold:10` (CONTRACTS; items enabled) | Pledges your group's deposit. | none | not tested | |
 | /hx-contract-peace | `/hx-contract-peace Bo 3 --theirs=Gold:10` (CONTRACTS; items enabled) | Requires their group's deposit. | none | not tested | |
 | /hx-contract-peace | `/hx-contract-peace Bo 3 --group="Blue Clan" --deposit=Gold:10 --theirs=Gold:10` (CONTRACTS; items enabled) | Offers named group peace with deposits on both sides. | none | not tested | |
-| /hx-contract-peace | `/hx-contract-peace Bo 3 --deposit=Gold:10 --theirs=Gold:10` (CONTRACTS; items enabled) | Offers main group peace with deposits on both sides. | none | not tested | |
+| /hx-contract-peace | `/hx-contract-peace Bo 3 --deposit=Gold:10 --theirs=Gold:10` (CONTRACTS; items enabled) | Offers main group peace with deposits on both sides. | `ContractCommandsTest#aPeaceOfferAsksEachSideForItsOwnDeposit` | not tested | |
 | /hx-contract-peace | `/hx-contract-peace Bo 3 --group="Blue Clan" --deposit=Gold:10` (CONTRACTS; items enabled) | Offers named group peace with your deposit. | none | not tested | |
 | /hx-contract-peace | `/hx-contract-peace Bo 3 --group="Blue Clan" --theirs=Gold:10` (CONTRACTS; items enabled) | Offers named group peace with their deposit. | none | not tested | |
 | /hx-contract-sign | `/hx-contract-sign 1` (CONTRACTS) | List first; preview terms and repeat within 30s to sign. | `ContractCommandsTest#signingShowsTheTermsAndBothWaysAroundThemFirst` | not tested | |
@@ -180,10 +180,10 @@ Each was seen to fail in a test first.
 | /hx-gene-express | `/hx-gene-express helixcore:trork active` (ofatech.helixcore.admin) | Makes a carried gene active. | none | not tested | |
 | /hx-gene-express | `/hx-gene-express helixcore:trork dormant` (ofatech.helixcore.admin) | Makes a carried gene dormant. | none | not tested | |
 | /hx-gene-express | `/hx-gene-express helixcore:trork suppressed` (ofatech.helixcore.admin) | Suppresses a carried gene. | `HelixCommandsTest#genesAreSwitchedAndRewrittenByCommand` | not tested | |
-| /hx-gene-mutate | `/hx-gene-mutate <gene> <first> <second>` (ofatech.helixcore.admin) | Rewrites both alleles. | none | not tested | |
+| /hx-gene-mutate | `/hx-gene-mutate <gene> <first> <second>` (ofatech.helixcore.admin) | Rewrites both alleles. | `HelixCommandsTest#mutatingRewritesBothCopiesOfTheGene` | not tested | |
 | /hx-gene-restore | `/hx-gene-restore Ana` (ofatech.helixcore.admin) | Restores Ana's pre-radiation genes. | none | not tested | |
 | /hx-gene-restore | `/hx-gene-restore <player-uuid>` (ofatech.helixcore.admin) | Restores pre-radiation genes for that player ID. | none | not tested | |
-| /hx-gene-reveal | `/hx-gene-reveal <gene>` (ofatech.helixcore.admin) | Reveals a carried gene; refuses an absent gene. | none | not tested | |
+| /hx-gene-reveal | `/hx-gene-reveal <gene>` (ofatech.helixcore.admin) | Reveals a carried gene; refuses an absent gene. | `HelixCommandsTest#revealingMakesADormantGeneKnown` | not tested | |
 | /hx-genome | `/hx-genome` | Lists known genes, alleles and expression. | `HelixCommandsTest#aCharacterGoesFromRaceToAbilityToQuestToSkill` | not tested | |
 | /hx-grant | `/hx-grant helixcore:sense-life` (ofatech.helixcore.admin) | Grants the ability. | `HelixCommandsTest#theModeCommandGoesRoundTheModesOfAnOwnedAbility` | not tested | |
 | /hx-group | `/hx-group` | Lists your groups, main and selected. | none | not tested | |
@@ -216,14 +216,14 @@ Each was seen to fail in a test first.
 | /hx-group-rival | `/hx-group-rival Bo` (owner or RELATIONS) | Declares Bo's main group a rival. | `WarCommandsTest#everyAnswerNamesBothGroups` | not tested | |
 | /hx-group-rival | `/hx-group-rival Bo --group="Blue Clan"` (owner or RELATIONS) | Declares the named group a rival. | `WarCommandsTest#anotherGroupCanBeNamed` | not tested | |
 | /hx-group-select | `/hx-group-select "Red Clan"` | Selects one of your groups. | none | not tested | |
-| /hx-group-show | `/hx-group-show "Red Clan"` | Repeat within 30s to reveal membership. | none | not tested | |
+| /hx-group-show | `/hx-group-show "Red Clan"` | Repeat within 30s to reveal membership. | `FactionCommandsTest#showingAGroupAgainEndsTheSecret` | not tested | |
 | /hx-group-transfer | `/hx-group-transfer Bo` (group owner) | Repeat within 30s to transfer ownership to Bo. | none | not tested | |
 | /hx-group-unally | `/hx-group-unally Bo` (owner or RELATIONS) | Confirm to end the alliance or withdraw the offer. | `DiplomacyCommandsTest#endingAnAllianceFollowsTheSameRule` | not tested | |
 | /hx-group-unally | `/hx-group-unally Bo --group="Blue Clan"` (owner or RELATIONS) | Confirms against the named group. | `DiplomacyCommandsTest#endingAnAllianceFollowsTheSameRule` | not tested | |
 | /hx-group-war | `/hx-group-war Bo` (owner or RELATIONS; wars enabled) | Preview, then repeat within 30s to declare war. | `WarCommandsTest#declaringWarNeedsTheCommandTwice` | not tested | |
 | /hx-group-war | `/hx-group-war Bo --group="Blue Clan"` (owner or RELATIONS; wars enabled) | Preview and declare against the named group. | none | not tested | |
 | /hx-group-why | `/hx-group-why Bo` | Explains whether you can hurt each other and why. | `WarCommandsTest#whyNamesTheRule` | not tested | |
-| /hx-heir | `/hx-heir Ana Bo` (ofatech.helixcore.admin) | Repeat within 30s to receive child DNA from two online players. | none | not tested | |
+| /hx-heir | `/hx-heir Ana Bo` (ofatech.helixcore.admin) | Repeat within 30s to receive child DNA from two online players. | `HelixCommandsTest#aChildGetsGenesOfBothParents` | not tested | |
 | /hx-home | `/hx-home` | Describes your homes and the room you are in. | none | not tested | |
 | /hx-home-beds | `/hx-home-beds Bed` (ofatech.helixcore.admin) | Sets block-ID matching word for home beds. | none | not tested | |
 | /hx-home-beds | `/hx-home-beds none` (ofatech.helixcore.admin) | Turns home finding off. | none | not tested | |
@@ -268,7 +268,7 @@ Each was seen to fail in a test first.
 | /hx-partners | `/hx-partners passive` | Orders active partners to be passive. | none | not tested | |
 | /hx-partners | `/hx-partners recall` | Calls active partners back. | none | not tested | |
 | /hx-places | `/hx-places` | Lists found waypoints. | none | not tested | |
-| /hx-points | `/hx-points 2` (ofatech.helixcore.admin) | Adds two skill points. | none | not tested | |
+| /hx-points | `/hx-points 2` (ofatech.helixcore.admin) | Adds two skill points. | `HelixCommandsTest#givenSkillPointsAreAdded` | not tested | |
 | /hx-quest-claim | `/hx-quest-claim <finished-quest>` | Claims a finished quest. | `HelixCommandsTest#aCharacterGoesFromRaceToAbilityToQuestToSkill` | not tested | |
 | /hx-quest-start | `/hx-quest-start <quest>` | Starts an eligible quest. | `HelixCommandsTest#aCharacterGoesFromRaceToAbilityToQuestToSkill` | not tested | |
 | /hx-quests | `/hx-quests` | Lists quest progress and claim state. | `HelixCommandsTest#aCharacterGoesFromRaceToAbilityToQuestToSkill` | not tested | |
@@ -289,7 +289,7 @@ Each was seen to fail in a test first.
 | /hx-shop | `/hx-shop` | Lists stock, IDs and prices. | none | not tested | |
 | /hx-shop-buy | `/hx-shop-buy <offer>` | Buys the offer if eligible and affordable. | none | not tested | |
 | /hx-skills | `/hx-skills` | Lists skill points, trees, costs and bought nodes. | `HelixCommandsTest#aCharacterGoesFromRaceToAbilityToQuestToSkill` | not tested | |
-| /hx-slot | `/hx-slot 1 helixcore:sense-life` | Slots an owned ability. | none | not tested | |
+| /hx-slot | `/hx-slot 1 helixcore:sense-life` | Slots an owned ability. | `HelixCommandsTest#slottingPutsTheAbilityInThatSlot` | not tested | |
 | /hx-spell | `/hx-spell <element> <shape> 1` | Composes a spell from learned parts. | none | not tested | |
 | /hx-spell-parts | `/hx-spell-parts` | Lists learned spell elements and shapes. | none | not tested | |
 | /hx-standing | `/hx-standing <standing> 5` (ofatech.helixcore.admin) | Raises the standing by five. | none | not tested | |
@@ -313,7 +313,7 @@ Each was seen to fail in a test first.
 | /hx-train | `/hx-train <drill>` | Opens the drill. | none | not tested | |
 | /hx-trait | `/hx-trait <trait> 2.5` (ofatech.helixcore.admin) | Sets a session trait bonus. | `HelixCommandsTest#anAdminTraitBonusIsSetAndTakenAway` | not tested | |
 | /hx-trait | `/hx-trait <trait> 0` (ofatech.helixcore.admin) | Clears the session trait bonus. | `HelixCommandsTest#anAdminTraitBonusIsSetAndTakenAway` | not tested | |
-| /hx-transmit | `/hx-transmit Bo <carried-gene>` (ofatech.helixcore.admin) | Repeat within 30s to transmit to online Bo. | none | not tested | |
+| /hx-transmit | `/hx-transmit Bo <carried-gene>` (ofatech.helixcore.admin) | Repeat within 30s to transmit to online Bo. | `HelixCommandsTest#aTransmittedGeneReachesTheOtherPlayer` | not tested | |
 | /hx-travel | `/hx-travel <found-place>` | Travels to a discovered waypoint if allowed. | none | not tested | |
 | /hx-tribe-befriend | `/hx-tribe-befriend` (CREATURES) | Ties the selected group to this camp for 20 berries. | none | not tested | |
 | /hx-tribe-found | `/hx-tribe-found` (ofatech.helixcore.admin) | Starts founding a Trork camp at your location. | none | not tested | |
