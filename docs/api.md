@@ -298,7 +298,7 @@ to it with an `EnergyAccess` contribution.
 ## Track on HUD
 
 HelixCore puts a player's chosen quest or contract into ControlCore's `hub().tracking()` box, with the id
-`helixcore:goal`. There is no HelixCore call for it: it happens only when the player presses Track or runs `/hx-track`.
+`helixcore:goal`. It happens when the player presses Track, runs `/hx-track`, or a mod calls `tracking().track`.
 
 ## Hub pages
 
