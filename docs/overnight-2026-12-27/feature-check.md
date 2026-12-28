@@ -3,8 +3,9 @@
 Taken from the code on `feat/controlcore-0.30-buttons` (everything on `feat/bestiary-guide`, plus the ControlCore 0.30.0
 work). Rows that exist only with ControlCore 0.30.0 are on that local branch. The in-game column is for the lead.
 
-- "automatic test" names a test that was opened and matched to the row; `none` means no such test was found. A test of
-  the logic does not show that a screen draws or a click arrives in game.
+- "automatic test" names a test that was matched to the row **by reading it**; most have not yet been checked by breaking
+  the feature. `none` means no test was found that would fail. A test of the logic does not show that a screen draws or a
+  click arrives in game.
 - "test server result" is "not tested" unless a server run exercised that row. Every command refuses the console, so no
   command can be run on a server without a player.
 - The Actions tab repeats the same five controls for every command, so it has five rows, not one set per command.
@@ -68,22 +69,22 @@ Each was seen to fail in a test first.
 | /hx-adopted | `/hx-adopted` (ofatech.helixcore.admin) | Lists ownerless adopted creatures. | `AdoptedCreatureTest#anAdminListsAndReleasesTheOwnerlessAskingTwice` | not tested | |
 | /hx-adopted-give | `/hx-adopted-give Tusk Bo` (ofatech.helixcore.admin) | Confirms direct transfer to Bo if no player owns it. | `AdoptedCreatureTest#anAdminHandsOverOnlyWhatNoPlayerOwns` (recipient handler) | not tested | |
 | /hx-adopted-give | `/hx-adopted-give Tusk "Blue Clan"` (ofatech.helixcore.admin) | Confirms direct transfer to a group. | none | not tested | |
-| /hx-adopted-give | `/hx-adopted-give Tusk nobody` (ofatech.helixcore.admin) | Confirms making the group creature ownerless. | rule only: `AdoptedCreatureTest#aModMovesAGroupsCreatureToAPlayerOrToNobody` | not tested | |
+| /hx-adopted-give | `/hx-adopted-give Tusk nobody` (ofatech.helixcore.admin) | Confirms making the group creature ownerless. | none | not tested | |
 | /hx-adopted-give | `/hx-adopted-give Tusk <player-uuid>` (ofatech.helixcore.admin) | Confirms transfer to a player ID, if no player owns it. | none | not tested | |
 | /hx-adopted-give | `/hx-adopted-give Tusk <group-id>` (ofatech.helixcore.admin) | Confirms transfer to a group by ID. | none | not tested | |
 | /hx-adopted-release | `/hx-adopted-release Tusk` (ofatech.helixcore.admin) | Repeat within 30s to release an ownerless creature. | `AdoptedCreatureTest#anAdminListsAndReleasesTheOwnerlessAskingTwice` | not tested | |
 | /hx-adopted-revive | `/hx-adopted-revive Tusk` (ofatech.helixcore.admin) | Immediately revives a dead creature without payment. | `AdoptedCreatureTest#theAdminCommandRevivesOnlyTheDeadAlsoOneOfNobody` | not tested | |
 | /hx-afflict | `/hx-afflict <affliction>` (ofatech.helixcore.admin) | Applies the named affliction. | none | not tested | |
 | /hx-age | `/hx-age` | Lists ages and current stages. | none | not tested | |
-| /hx-age-add | `/hx-age-add <age> 7` (ofatech.helixcore.admin) | Adds seven days to that age. | rule only: `AgingServiceTest#anActionAddsDaysOnlyToAnAgeThatHasBegunAndNeverBelowNothing` | not tested | |
-| /hx-age-add | `/hx-age-add <age> -7` (ofatech.helixcore.admin) | Subtracts seven days from that age. | rule only: `AgingServiceTest#anActionAddsDaysOnlyToAnAgeThatHasBegunAndNeverBelowNothing` | not tested | |
-| /hx-age-gain | `/hx-age-gain <age> <trait> 1 10` (ofatech.helixcore.admin) | Sets yearly gain and cap. | rule only: `AgingAdminTest#aTraitGainAndCapAreReadAndSet` | not tested | |
-| /hx-age-gain | `/hx-age-gain <age> <trait> 0 default` (ofatech.helixcore.admin) | Restores pack gain and cap; ignores gain argument. | rule only: `AgingAdminTest#clearingATraitBringsThePackBack` | not tested | |
-| /hx-age-year | `/hx-age-year <age> 10` (ofatech.helixcore.admin) | Sets a year to ten days. | rule only: `AgingAdminTest#anAdminCanSetTheYearLength` | not tested | |
-| /hx-age-year | `/hx-age-year <age> default` (ofatech.helixcore.admin) | Restores the pack year length. | rule only: `AgingAdminTest#clearingTheYearLengthBringsThePackBack` | not tested | |
+| /hx-age-add | `/hx-age-add <age> 7` (ofatech.helixcore.admin) | Adds seven days to that age. | none | not tested | |
+| /hx-age-add | `/hx-age-add <age> -7` (ofatech.helixcore.admin) | Subtracts seven days from that age. | none | not tested | |
+| /hx-age-gain | `/hx-age-gain <age> <trait> 1 10` (ofatech.helixcore.admin) | Sets yearly gain and cap. | none | not tested | |
+| /hx-age-gain | `/hx-age-gain <age> <trait> 0 default` (ofatech.helixcore.admin) | Restores pack gain and cap; ignores gain argument. | none | not tested | |
+| /hx-age-year | `/hx-age-year <age> 10` (ofatech.helixcore.admin) | Sets a year to ten days. | none | not tested | |
+| /hx-age-year | `/hx-age-year <age> default` (ofatech.helixcore.admin) | Restores the pack year length. | none | not tested | |
 | /hx-area | `/hx-area default 2 5` (ofatech.helixcore.admin) | Saves the wild level range; warns if world is unloaded. | `AreaServiceTest#areaCommandWarnsButSavesAnUnloadedWorld` | not tested | |
-| /hx-area-remove | `/hx-area-remove default` (ofatech.helixcore.admin) | Removes the override; any pack range applies. | rule only: `AreaServiceTest#removingAnAdminAreaBringsThePackAreaBack` | not tested | |
-| /hx-attr | `/hx-attr <attribute> 1` | Spends one attribute point. | rule only: `SystemServicesTest#attributePointsBuyTraitBonusesAndRanksFollowTheLevel` | not tested | |
+| /hx-area-remove | `/hx-area-remove default` (ofatech.helixcore.admin) | Removes the override; any pack range applies. | none | not tested | |
+| /hx-attr | `/hx-attr <attribute> 1` | Spends one attribute point. | none | not tested | |
 | /hx-attribute-max | `/hx-attribute-max <attribute>` (ofatech.helixcore.admin) | Lists what full investment grants. | `AttributeMaximumTest#theCommandListsSetsAndClears` | not tested | |
 | /hx-attribute-max | `/hx-attribute-max <attribute> --trait=<trait> --value=3` (ofatech.helixcore.admin) | Sets the trait bonus at maximum investment. | `AttributeMaximumTest#theCommandListsSetsAndClears` | not tested | |
 | /hx-attribute-max | `/hx-attribute-max <attribute> --trait=<trait> --value=default` (ofatech.helixcore.admin) | Clears the trait override. | `AttributeMaximumTest#theCommandListsSetsAndClears` | not tested | |
@@ -107,14 +108,14 @@ Each was seen to fail in a test first.
 | /hx-bond-break | `/hx-bond-break Bo <kind>` | Repeat within 30s to end this bond. | none | not tested | |
 | /hx-bonds | `/hx-bonds` | Lists your bonds and ages. | none | not tested | |
 | /hx-buy | `/hx-buy <tree> <node>` | Spends points to buy an available node. | `HelixCommandsTest#aCharacterGoesFromRaceToAbilityToQuestToSkill` | not tested | |
-| /hx-capture | `/hx-capture` | Captures an eligible creature you killed in the last 30s. | rule only: `SystemServicesTest#aSummonIsCapturedFromAFreshKillOwnedUpToItsMaximumAndCalledOnceEach` | not tested | |
+| /hx-capture | `/hx-capture` | Captures an eligible creature you killed in the last 30s. | none | not tested | |
 | /hx-choice-clear | `/hx-choice-clear Ana class` (ofatech.helixcore.admin) | Repeat within 30s to clear Ana's saved class. | none | not tested | |
 | /hx-choices | `/hx-choices` | Lists unlocked and locked options, and active choices. | none | not tested | |
-| /hx-choose | `/hx-choose <option>` | Activates an eligible option. | rule only: `SystemServicesTest#aPlayerHoldsOneOptionPerGroupAndOnlyOnesTheyUnlocked` | not tested | |
-| /hx-construct-choose | `/hx-construct-choose Tower` | Selects the saved Tower blueprint. | rule only: `ConstructServiceTest#aPlayerSavesAShapeChoosesItAndTheirPowerBuildsIt` | not tested | |
-| /hx-construct-delete | `/hx-construct-delete Tower` | Repeat within 30s to delete Tower. | rule only: `ConstructServiceTest#aPlayerSavesAShapeChoosesItAndTheirPowerBuildsIt` | not tested | |
-| /hx-construct-save | `/hx-construct-save Tower 3` | Saves and selects a new construct from blocks ahead. | rule only: `ConstructServiceTest#aPlayerSavesAShapeChoosesItAndTheirPowerBuildsIt` | not tested | |
-| /hx-construct-save | `/hx-construct-save Tower 3` | With Tower already saved, repeat within 30s to replace. | rule only: `IrreversibleTest#aCommandThatLosesSomethingOnlySometimesAsksOnlyThen` | not tested | |
+| /hx-choose | `/hx-choose <option>` | Activates an eligible option. | none | not tested | |
+| /hx-construct-choose | `/hx-construct-choose Tower` | Selects the saved Tower blueprint. | none | not tested | |
+| /hx-construct-delete | `/hx-construct-delete Tower` | Repeat within 30s to delete Tower. | none | not tested | |
+| /hx-construct-save | `/hx-construct-save Tower 3` | Saves and selects a new construct from blocks ahead. | none | not tested | |
+| /hx-construct-save | `/hx-construct-save Tower 3` | With Tower already saved, repeat within 30s to replace. | none | not tested | |
 | /hx-contract-cancel | `/hx-contract-cancel 1` (CONTRACTS) | List first; confirm request or consent to cancel signed contract. | none | not tested | |
 | /hx-contract-collect | `/hx-contract-collect` (CONTRACTS for group items) | Collects group then personal items that fit. | `ContractCommandsTest#collectingSaysWhatIsLeft` | not tested | |
 | /hx-contract-delivery | `/hx-contract-delivery Bo Iron:10 Gold:5 3` (CONTRACTS; items enabled) | Offers payment for goods within three days. | `ContractCommandsTest#aDeliveryIsPaidSignedAndBroughtByCommand` | not tested | |
@@ -143,10 +144,10 @@ Each was seen to fail in a test first.
 | /hx-creatures-forget | `/hx-creatures-forget <player-uuid>` (ofatech.helixcore.admin) | Same for an offline player by ID. | none | not tested | |
 | /hx-cure | `/hx-cure <affliction>` (ofatech.helixcore.admin) | Removes the named affliction. | none | not tested | |
 | /hx-date | `/hx-date` | Shows calendar date; otherwise world day, or unknown date. | none | not tested | |
-| /hx-discover | `/hx-discover <place>` (ofatech.helixcore.admin) | Marks a waypoint found. | rule only: `DuelServiceTest#aPlaceIsTravelledToOnceFoundForItsFeeAndOnlyAJourneyThatBeganIsPaidFor` | not tested | |
-| /hx-duel | `/hx-duel Bo` | Challenges online Bo to a nonlethal duel. | rule only: `DuelServiceTest#aDuelIsAgreedSoftensOnlyTheBlowThatWouldKillAndNamesAWinner` | not tested | |
-| /hx-duel-accept | `/hx-duel-accept` | Accepts an outstanding challenge. | rule only: `DuelServiceTest#aDuelIsAgreedSoftensOnlyTheBlowThatWouldKillAndNamesAWinner` | not tested | |
-| /hx-duel-yield | `/hx-duel-yield` | Concedes the current duel. | rule only: `DuelServiceTest#aNoticeThatFailsCostsTheDuelNeitherItsOtherNoticeNorItsSignals` | not tested | |
+| /hx-discover | `/hx-discover <place>` (ofatech.helixcore.admin) | Marks a waypoint found. | none | not tested | |
+| /hx-duel | `/hx-duel Bo` | Challenges online Bo to a nonlethal duel. | none | not tested | |
+| /hx-duel-accept | `/hx-duel-accept` | Accepts an outstanding challenge. | none | not tested | |
+| /hx-duel-yield | `/hx-duel-yield` | Concedes the current duel. | none | not tested | |
 | /hx-encounter-start | `/hx-encounter-start <encounter>` (ofatech.helixcore.encounters) | Starts it where you stand. | `EncounterCommandsTest#startingPutsItWhereTheAdminStands` | not tested | |
 | /hx-encounter-stop | `/hx-encounter-stop 1` (ofatech.helixcore.encounters) | List first; repeat within 30s to stop and remove its spawns. | `EncounterCommandsTest#stoppingEndsTheOneThatWasShown` (handler) | not tested | |
 | /hx-encounters | `/hx-encounters` (ofatech.helixcore.encounters) | Lists startable and numbered running encounters. | `EncounterCommandsTest#theListNumbersWhatRuns` | not tested | |
@@ -174,47 +175,47 @@ Each was seen to fail in a test first.
 | /hx-gear-give | `/hx-gear-give Tusk` (gear enabled; CREATURES for group pet) | Gives held item as base gear to a living creature. | `GearCommandsTest#aGiveThatWorksAndATakeThatWorks` | not tested | |
 | /hx-gear-list | `/hx-gear-list Tusk` (CREATURES for group pet) | Shows numbered gear. | `GearCommandsTest#listNumbersItemsAndTakeUsesTheShownNumber` | not tested | |
 | /hx-gear-take | `/hx-gear-take Tusk 1` (CREATURES for group pet) | List gear first; takes the shown item back. | `GearCommandsTest#listNumbersItemsAndTakeUsesTheShownNumber` | not tested | |
-| /hx-gene-express | `/hx-gene-express helixcore:trork active` (ofatech.helixcore.admin) | Makes a carried gene active. | rule only: `GeneticsServiceTest#awakeningADormantGeneChangesTheSpeciesWithoutChangingTheDna` | not tested | |
+| /hx-gene-express | `/hx-gene-express helixcore:trork active` (ofatech.helixcore.admin) | Makes a carried gene active. | none | not tested | |
 | /hx-gene-express | `/hx-gene-express helixcore:trork dormant` (ofatech.helixcore.admin) | Makes a carried gene dormant. | none | not tested | |
 | /hx-gene-express | `/hx-gene-express helixcore:trork suppressed` (ofatech.helixcore.admin) | Suppresses a carried gene. | `HelixCommandsTest#genesAreSwitchedAndRewrittenByCommand` | not tested | |
 | /hx-gene-mutate | `/hx-gene-mutate <gene> <first> <second>` (ofatech.helixcore.admin) | Rewrites both alleles. | `HelixCommandsTest#genesAreSwitchedAndRewrittenByCommand` | not tested | |
-| /hx-gene-restore | `/hx-gene-restore Ana` (ofatech.helixcore.admin) | Restores Ana's pre-radiation genes. | rule only: `GeneticsServiceTest#radiationSwapsOneAlleleOfACarriedGeneThatAllowsItAndACureRestoresTheFirstPair` | not tested | |
-| /hx-gene-restore | `/hx-gene-restore <player-uuid>` (ofatech.helixcore.admin) | Restores pre-radiation genes for that player ID. | rule only: `GeneticsServiceTest#radiationSwapsOneAlleleOfACarriedGeneThatAllowsItAndACureRestoresTheFirstPair` | not tested | |
+| /hx-gene-restore | `/hx-gene-restore Ana` (ofatech.helixcore.admin) | Restores Ana's pre-radiation genes. | none | not tested | |
+| /hx-gene-restore | `/hx-gene-restore <player-uuid>` (ofatech.helixcore.admin) | Restores pre-radiation genes for that player ID. | none | not tested | |
 | /hx-gene-reveal | `/hx-gene-reveal <gene>` (ofatech.helixcore.admin) | Reveals a carried gene; refuses an absent gene. | `HelixCommandsTest#genesAreSwitchedAndRewrittenByCommand` (absent) | not tested | |
 | /hx-genome | `/hx-genome` | Lists known genes, alleles and expression. | `HelixCommandsTest#aCharacterGoesFromRaceToAbilityToQuestToSkill` | not tested | |
 | /hx-grant | `/hx-grant helixcore:sense-life` (ofatech.helixcore.admin) | Grants the ability. | `HelixCommandsTest#theModeCommandGoesRoundTheModesOfAnOwnedAbility` | not tested | |
 | /hx-group | `/hx-group` | Lists your groups, main and selected. | none | not tested | |
-| /hx-group-accept | `/hx-group-accept` | Joins the group that invited you. | rule only: `GroupRulesTest#anExileCannotComeBackUntilTheBanEndsAndIsNotToldWhy` | not tested | |
+| /hx-group-accept | `/hx-group-accept` | Joins the group that invited you. | none | not tested | |
 | /hx-group-ally | `/hx-group-ally Bo` (owner or RELATIONS) | Offers an alliance or accepts the matching offer. | `DiplomacyCommandsTest#theOnlyOfferIsAcceptedWhicheverGroupItCameFrom` | not tested | |
 | /hx-group-ally | `/hx-group-ally Bo --group="Blue Clan"` (owner or RELATIONS) | Offers or accepts with the named group. | `DiplomacyCommandsTest#anotherGroupCanBeNamed` | not tested | |
-| /hx-group-approve | `/hx-group-approve Bo` (owner or ANSWER) | Accepts Bo's request for the selected group. | rule only: `GroupRulesTest#anInvitationRunsOutAndAnOpenGroupTakesRequests` | not tested | |
+| /hx-group-approve | `/hx-group-approve Bo` (owner or ANSWER) | Accepts Bo's request for the selected group. | none | not tested | |
 | /hx-group-create | `/hx-group-create "Red Clan"` | Founds a group. | none | not tested | |
-| /hx-group-demote | `/hx-group-demote Bo` (owner or RANKS) | Demotes Bo one rank. | rule only: `GroupPermissionTest#nobodyActsOnAnEqualOrHigherRank` | not tested | |
+| /hx-group-demote | `/hx-group-demote Bo` (owner or RANKS) | Demotes Bo one rank. | none | not tested | |
 | /hx-group-disband | `/hx-group-disband` (group owner) | Preview, then confirm to disband. | `WarCommandsTest#disbandingAsksFirstAndTellsWhatElseEnds` | not tested | |
-| /hx-group-exile | `/hx-group-exile Bo` (owner or KICK) | Repeat within 30s to remove and bar Bo for a week. | rule only: `GroupRulesTest#anExileCannotComeBackUntilTheBanEndsAndIsNotToldWhy` | not tested | |
+| /hx-group-exile | `/hx-group-exile Bo` (owner or KICK) | Repeat within 30s to remove and bar Bo for a week. | none | not tested | |
 | /hx-group-hide | `/hx-group-hide "Red Clan"` | Hides eligible secret-group membership. | `FactionCommandsTest#aHiddenMembershipIsShownOnlyAfterAWarning` | not tested | |
-| /hx-group-invite | `/hx-group-invite Bo` (owner or INVITE) | Invites online Bo to selected group for a minute. | rule only: `GroupRulesTest#anInvitationRunsOutAndAnOpenGroupTakesRequests` | not tested | |
+| /hx-group-invite | `/hx-group-invite Bo` (owner or INVITE) | Invites online Bo to selected group for a minute. | none | not tested | |
 | /hx-group-kick | `/hx-group-kick Bo` (owner or KICK) | Repeat within 30s to remove Bo. | `IrreversibleTest#theSecondUseSoonEnoughActsAndSaysFirstWhatWouldHappen` (guard only) | not tested | |
 | /hx-group-leave | `/hx-group-leave` | Repeat within 30s to leave the selected group. | `WarCommandsTest#leavingAsksFirstAndForTheSameGroup` | not tested | |
 | /hx-group-main | `/hx-group-main "Red Clan"` | Makes the group main, subject to cooldown. | none | not tested | |
 | /hx-group-main | `/hx-group-main "Night Coven"` | For a hidden group, warns; repeat within 30s to make main and reveal membership. | `FactionCommandsTest#aHiddenMembershipIsShownOnlyAfterAWarning` | not tested | |
 | /hx-group-main-for | `/hx-group-main-for Bo "Red Clan"` (ofatech.helixcore.admin) | Changes online Bo's main group without cooldown. | none | not tested | |
-| /hx-group-main-for | `/hx-group-main-for Bo "Night Coven"` (ofatech.helixcore.admin) | Refuses if Bo's membership in that group is hidden. | rule only: `HiddenMembershipTest#anAdminCannotMakeAHiddenGroupTheMainOne` | not tested | |
+| /hx-group-main-for | `/hx-group-main-for Bo "Night Coven"` (ofatech.helixcore.admin) | Refuses if Bo's membership in that group is hidden. | none | not tested | |
 | /hx-group-neutral | `/hx-group-neutral Bo` (owner or RELATIONS) | Confirm to end the relationship or retract an offer. | `WarCommandsTest#neutralAsksFirstAndForTheSameGroup` | not tested | |
 | /hx-group-neutral | `/hx-group-neutral Bo --group="Blue Clan"` (owner or RELATIONS) | Confirms against the named group. | none | not tested | |
-| /hx-group-open | `/hx-group-open on` (owner or EDIT) | Opens selected group to requests. | rule only: `GroupRulesTest#anInvitationRunsOutAndAnOpenGroupTakesRequests` | not tested | |
+| /hx-group-open | `/hx-group-open on` (owner or EDIT) | Opens selected group to requests. | none | not tested | |
 | /hx-group-open | `/hx-group-open off` (owner or EDIT) | Stops requests; any value except exact on closes. | none | not tested | |
 | /hx-group-partner | `/hx-group-partner Bo` (owner or RELATIONS) | Offers a partnership or accepts theirs. | `WarCommandsTest#takingAnOfferBackAsksFirst` (offer exercised) | not tested | |
 | /hx-group-partner | `/hx-group-partner Bo --group="Blue Clan"` (owner or RELATIONS) | Offers or accepts with the named group. | none | not tested | |
 | /hx-group-peace | `/hx-group-peace Bo` (owner or RELATIONS) | Offers peace or accepts theirs. | `WarCommandsTest#everyAnswerNamesBothGroups` (reply) | not tested | |
 | /hx-group-peace | `/hx-group-peace Bo --group="Blue Clan"` (owner or RELATIONS) | Offers or accepts peace with the named group. | none | not tested | |
-| /hx-group-promote | `/hx-group-promote Bo` (owner or RANKS) | Promotes Bo one rank. | rule only: `GroupMembershipTest#theOwnerOfTwoGroupsActsOnTheOneNamed` | not tested | |
-| /hx-group-request | `/hx-group-request Bo` | Requests to join Bo's open group. | rule only: `GroupRulesTest#anInvitationRunsOutAndAnOpenGroupTakesRequests` | not tested | |
+| /hx-group-promote | `/hx-group-promote Bo` (owner or RANKS) | Promotes Bo one rank. | none | not tested | |
+| /hx-group-request | `/hx-group-request Bo` | Requests to join Bo's open group. | none | not tested | |
 | /hx-group-rival | `/hx-group-rival Bo` (owner or RELATIONS) | Declares Bo's main group a rival. | `WarCommandsTest#everyAnswerNamesBothGroups` | not tested | |
 | /hx-group-rival | `/hx-group-rival Bo --group="Blue Clan"` (owner or RELATIONS) | Declares the named group a rival. | `WarCommandsTest#anotherGroupCanBeNamed` | not tested | |
-| /hx-group-select | `/hx-group-select "Red Clan"` | Selects one of your groups. | rule only: `GroupMembershipTest#theSelectionFallsBackToTheMainGroup` | not tested | |
+| /hx-group-select | `/hx-group-select "Red Clan"` | Selects one of your groups. | none | not tested | |
 | /hx-group-show | `/hx-group-show "Red Clan"` | Repeat within 30s to reveal membership. | `FactionCommandsTest#aHiddenMembershipIsShownOnlyAfterAWarning` | not tested | |
-| /hx-group-transfer | `/hx-group-transfer Bo` (group owner) | Repeat within 30s to transfer ownership to Bo. | rule only: `GroupMembershipTest#theOwnerOfTwoGroupsActsOnTheOneNamed` | not tested | |
+| /hx-group-transfer | `/hx-group-transfer Bo` (group owner) | Repeat within 30s to transfer ownership to Bo. | none | not tested | |
 | /hx-group-unally | `/hx-group-unally Bo` (owner or RELATIONS) | Confirm to end the alliance or withdraw the offer. | `DiplomacyCommandsTest#endingAnAllianceFollowsTheSameRule` | not tested | |
 | /hx-group-unally | `/hx-group-unally Bo --group="Blue Clan"` (owner or RELATIONS) | Confirms against the named group. | `DiplomacyCommandsTest#endingAnAllianceFollowsTheSameRule` | not tested | |
 | /hx-group-war | `/hx-group-war Bo` (owner or RELATIONS; wars enabled) | Preview, then repeat within 30s to declare war. | `WarCommandsTest#declaringWarNeedsTheCommandTwice` | not tested | |
@@ -240,13 +241,13 @@ Each was seen to fail in a test first.
 | /hx-mode | `/hx-mode <owned-multimode-ability>` | Cycles to the next mode. | `HelixCommandsTest#theModeCommandGoesRoundTheModesOfAnOwnedAbility` | not tested | |
 | /hx-named | `/hx-named` | Lists named and adopted creatures and remaining unnamed counts. | `AdoptedCreatureTest#eachCreatureCardSaysHowItIsAndWhere` | not tested | |
 | /hx-named-accept | `/hx-named-accept Ana` | Accepts Ana's personal offer. | `AdoptedCreatureTest#aGiftToAPlayerIsAskedTwiceAndThenAccepted` | not tested | |
-| /hx-named-accept | `/hx-named-accept Ana` (CREATURES for group offer) | Accepts Ana's offer on behalf of your group. | rule only: `AdoptedCreatureTest#aMemberGivesToTheGroupAndOnlyAHolderAccepts` | not tested | |
+| /hx-named-accept | `/hx-named-accept Ana` (CREATURES for group offer) | Accepts Ana's offer on behalf of your group. | none | not tested | |
 | /hx-named-away | `/hx-named-away "Old Rex"` | Sends the named creature away; an adopted body may need confirmation. | `AdoptedCreatureTest#sendingAwayAndReleasingAskTwiceAndSayWhatIsLost` | not tested | |
 | /hx-named-call | `/hx-named-call "Old Rex"` | Calls a named summon or adopted creature; confirms if replacing a remote body. | `NamedSummonTest#theCommandsNameCallRenameAndSendAway` | not tested | |
 | /hx-named-give | `/hx-named-give Tusk Bo` | Repeat within 30s to offer an adopted creature to Bo. | `AdoptedCreatureTest#aGiftToAPlayerIsAskedTwiceAndThenAccepted` | not tested | |
 | /hx-named-give-group | `/hx-named-give-group Tusk "Red Clan"` | Repeat within 30s to make a group offer. | none | not tested | |
 | /hx-named-give-group | `/hx-named-give-group Tusk <group-id>` | Repeat within 30s to offer to your group by ID. | none | not tested | |
-| /hx-named-order | `/hx-named-order "Old Rex" follow` | Orders a living, out creature to follow. | rule only: `AdoptedCreatureTest#anAdoptedCreatureTakesOrdersButWillNotGuard` | not tested | |
+| /hx-named-order | `/hx-named-order "Old Rex" follow` | Orders a living, out creature to follow. | none | not tested | |
 | /hx-named-order | `/hx-named-order "Old Rex" stay` | Orders the creature to stay. | `NamedSummonTest#theCommandTakesAnOrderByItsWordInAnyCase` | not tested | |
 | /hx-named-order | `/hx-named-order "Old Rex" wander` | Orders the creature to wander. | none | not tested | |
 | /hx-named-order | `/hx-named-order "Old Rex" protect` | Orders a creature that can guard to protect. | none | not tested | |
@@ -261,9 +262,9 @@ Each was seen to fail in a test first.
 | /hx-offer | `/hx-offer --pick=1 --refuse=yes` | Refuses to combine picking and declining. | `OfferCommandsTest#onlyYesRefuses` | not tested | |
 | /hx-offer-give | `/hx-offer-give Ana helixcore:random-power` (ofatech.helixcore.admin) | Gives Ana a randomized built-in power offer. | `OfferCommandsTest#theShippedOfferShowsThreeBuiltInPowersAndTellsThePlayer` | not tested | |
 | /hx-offer-give | `/hx-offer-give <player-uuid> helixcore:random-power` (ofatech.helixcore.admin) | Queues the offer for an offline player. | `OfferCommandsTest#anOfferGivenToSomeoneAwayIsToldWhenTheyJoin` | not tested | |
-| /hx-partners | `/hx-partners assist` | Orders active partners to assist. | rule only: `SystemServicesTest#aPartnerGivesToItsOwnerWhileOutCostsUpkeepAndLeavesWhenItCannotBePaid` | not tested | |
-| /hx-partners | `/hx-partners passive` | Orders active partners to be passive. | rule only: `SystemServicesTest#aPartnerGivesToItsOwnerWhileOutCostsUpkeepAndLeavesWhenItCannotBePaid` | not tested | |
-| /hx-partners | `/hx-partners recall` | Calls active partners back. | rule only: `SystemServicesTest#aPartnerGivesToItsOwnerWhileOutCostsUpkeepAndLeavesWhenItCannotBePaid` | not tested | |
+| /hx-partners | `/hx-partners assist` | Orders active partners to assist. | none | not tested | |
+| /hx-partners | `/hx-partners passive` | Orders active partners to be passive. | none | not tested | |
+| /hx-partners | `/hx-partners recall` | Calls active partners back. | none | not tested | |
 | /hx-places | `/hx-places` | Lists found waypoints. | none | not tested | |
 | /hx-points | `/hx-points 2` (ofatech.helixcore.admin) | Adds two skill points. | `HelixCommandsTest#wrongNumbersAreAnsweredNotThrown` (invalid input only) | not tested | |
 | /hx-quest-claim | `/hx-quest-claim <finished-quest>` | Claims a finished quest. | `HelixCommandsTest#aCharacterGoesFromRaceToAbilityToQuestToSkill` | not tested | |
@@ -274,17 +275,17 @@ Each was seen to fail in a test first.
 | /hx-races | `/hx-races` | Lists registered race IDs. | `HelixCommandsTest#aCharacterGoesFromRaceToAbilityToQuestToSkill` | not tested | |
 | /hx-read | `/hx-read` | With a held scroll, learns or uses its power. | none | not tested | |
 | /hx-read | `/hx-read` | With a race-reset item, uses it and opens the picker. | none | not tested | |
-| /hx-refresh | `/hx-refresh` (ofatech.helixcore.admin) | Clears cooldowns and daily ability limits. | rule only: `AbilityServiceTest#aRefreshEndsTheCooldownAndTheDailyCount` | not tested | |
+| /hx-refresh | `/hx-refresh` (ofatech.helixcore.admin) | Clears cooldowns and daily ability limits. | none | not tested | |
 | /hx-respec | `/hx-respec <tree>` (ofatech.helixcore.admin) | Repeat within 30s to refund the tree's bought nodes. | none | not tested | |
 | /hx-reveal | `/hx-reveal <tree> <node>` (ofatech.helixcore.admin) | Reveals a hidden skill node. | none | not tested | |
-| /hx-revoke | `/hx-revoke helixcore:sense-life` (ofatech.helixcore.admin) | Repeat within 30s to revoke the grant. | rule only: `AbilityServiceTest#revokingAnAbilityEmptiesItsSlotAndTurnsItsToggleOff` | not tested | |
+| /hx-revoke | `/hx-revoke helixcore:sense-life` (ofatech.helixcore.admin) | Repeat within 30s to revoke the grant. | none | not tested | |
 | /hx-rival-end | `/hx-rival-end 1` (ofatech.helixcore.rivals) | List first; repeat within 30s to end the rival. | `RivalCommandsTest#aNumberMeansTheRivalThatWasShown` (handler) | not tested | |
 | /hx-rival-send | `/hx-rival-send 1` (ofatech.helixcore.rivals) | List first; sends the rival to its player now. | `RivalCommandsTest#aNumberMeansTheRivalThatWasShown` | not tested | |
 | /hx-rivals | `/hx-rivals` (ofatech.helixcore.rivals) | Lists numbered rivals. | `RivalCommandsTest#theListNumbersEveryRival` | not tested | |
 | /hx-rivals-forget | `/hx-rivals-forget Ana` (ofatech.helixcore.rivals) | Repeat within 30s to end all Ana's rivals. | `RivalCommandsTest#forgettingEndsAllRivalsOfAPlayer` (handler) | not tested | |
 | /hx-rivals-forget | `/hx-rivals-forget <player-uuid>` (ofatech.helixcore.rivals) | Same for an offline player by ID. | none | not tested | |
 | /hx-shop | `/hx-shop` | Lists stock, IDs and prices. | none | not tested | |
-| /hx-shop-buy | `/hx-shop-buy <offer>` | Buys the offer if eligible and affordable. | rule only: `SystemServicesTest#theShopTakesThePriceOnceAndRefusesWhoCannotPay` | not tested | |
+| /hx-shop-buy | `/hx-shop-buy <offer>` | Buys the offer if eligible and affordable. | none | not tested | |
 | /hx-skills | `/hx-skills` | Lists skill points, trees, costs and bought nodes. | `HelixCommandsTest#aCharacterGoesFromRaceToAbilityToQuestToSkill` | not tested | |
 | /hx-slot | `/hx-slot 1 helixcore:sense-life` | Slots an owned ability. | `HelixCommandsTest#aCharacterGoesFromRaceToAbilityToQuestToSkill` | not tested | |
 | /hx-spell | `/hx-spell <element> <shape> 1` | Composes a spell from learned parts. | none | not tested | |
@@ -292,9 +293,9 @@ Each was seen to fail in a test first.
 | /hx-standing | `/hx-standing <standing> 5` (ofatech.helixcore.admin) | Raises the standing by five. | none | not tested | |
 | /hx-standing | `/hx-standing <standing> -5` (ofatech.helixcore.admin) | Lowers the standing by five. | none | not tested | |
 | /hx-status | `/hx-status` | Lists species, traits, accessible energies and looks. | `HelixCommandsTest#aCharacterGoesFromRaceToAbilityToQuestToSkill` | not tested | |
-| /hx-summon | `/hx-summon <owned-summon>` | Calls a summon of that kind. | rule only: `NamedSummonTest#sendingAllAwaySaysWhetherAnyWasOut` | not tested | |
-| /hx-summon | `/hx-summon none` | Dismisses your unnamed active summons. | rule only: `NamedSummonTest#sendingAllAwaySaysWhetherAnyWasOut` | not tested | |
-| /hx-summon-give | `/hx-summon-give <summon>` (ofatech.helixcore.admin) | Grants one summon of that kind. | rule only: `SystemServicesTest#aSummonIsCapturedFromAFreshKillOwnedUpToItsMaximumAndCalledOnceEach` | not tested | |
+| /hx-summon | `/hx-summon <owned-summon>` | Calls a summon of that kind. | none | not tested | |
+| /hx-summon | `/hx-summon none` | Dismisses your unnamed active summons. | none | not tested | |
+| /hx-summon-give | `/hx-summon-give <summon>` (ofatech.helixcore.admin) | Grants one summon of that kind. | none | not tested | |
 | /hx-summon-name | `/hx-summon-name <summon> "Old Rex"` | Names one unnamed summon of this kind. | `NamedSummonTest#theCommandsNameCallRenameAndSendAway` | not tested | |
 | /hx-summon-name-reset | `/hx-summon-name-reset Ana Rex` (ofatech.helixcore.admin) | Confirm to remove the summon name; logs the action. | `NamedSummonTest#anAdminsResetIsLogged` | not tested | |
 | /hx-summon-name-reset | `/hx-summon-name-reset <player-uuid> Rex` (ofatech.helixcore.admin) | Confirm to remove the named summon's name for the specified player ID. | none | not tested | |
@@ -304,24 +305,24 @@ Each was seen to fail in a test first.
 | /hx-theme | `/hx-theme azure` (ofatech.helixcore.admin + ControlCore admin) | Saves ControlCore's azure default look. | `HudLooksTest#theCommandSavesControlCoresIdForTheActingAdmin` | not tested | |
 | /hx-track | `/hx-track <quest-id>` | Tracks a started quest by ID. | `TrackerTest#theCommandTakesTheQuestIdOrTheName` | not tested | |
 | /hx-track | `/hx-track "<quest title>"` | Tracks a started quest by title. | `TrackerTest#theCommandTakesTheQuestIdOrTheName` | not tested | |
-| /hx-track | `/hx-track contract:<group-id>:<contract-id>` | Tracks a running group contract. | rule only: `TrackerTest#aContractThatEndsLeavesTheBox` | not tested | |
+| /hx-track | `/hx-track contract:<group-id>:<contract-id>` | Tracks a running group contract. | none | not tested | |
 | /hx-track | `/hx-track "<contract title>"` | Tracks a running group contract by title. | none | not tested | |
 | /hx-track | `/hx-track quest:<quest-id>` | Tracks the started quest by fully qualified goal ID. | none | not tested | |
 | /hx-train | `/hx-train <drill>` | Opens the drill. | none | not tested | |
 | /hx-trait | `/hx-trait <trait> 2.5` (ofatech.helixcore.admin) | Sets a session trait bonus. | `HelixCommandsTest#anAdminTraitBonusIsSetAndTakenAway` | not tested | |
 | /hx-trait | `/hx-trait <trait> 0` (ofatech.helixcore.admin) | Clears the session trait bonus. | `HelixCommandsTest#anAdminTraitBonusIsSetAndTakenAway` | not tested | |
 | /hx-transmit | `/hx-transmit Bo <carried-gene>` (ofatech.helixcore.admin) | Repeat within 30s to transmit to online Bo. | `HelixCommandsTest#genesPassToAnotherPlayerAndAChildMixesTwoPlayers` (handler) | not tested | |
-| /hx-travel | `/hx-travel <found-place>` | Travels to a discovered waypoint if allowed. | rule only: `DuelServiceTest#aPlaceIsTravelledToOnceFoundForItsFeeAndOnlyAJourneyThatBeganIsPaidFor` | not tested | |
-| /hx-tribe-befriend | `/hx-tribe-befriend` (CREATURES) | Ties the selected group to this camp for 20 berries. | rule only: `CampTiesTest#aHolderInTheCampPaysTwentyBerriesIntoItsStore` | not tested | |
-| /hx-tribe-found | `/hx-tribe-found` (ofatech.helixcore.admin) | Starts founding a Trork camp at your location. | rule only: `FoundingTest#anAdminFoundsOnOldLandWithAirOnlyEvenWithNewCampsOff` | not tested | |
-| /hx-tribe-found | `/hx-tribe-found --kind=<loaded-kind>` (ofatech.helixcore.admin) | Starts founding a camp of the named kind here. | rule only: `FoundingTest#aModsKindIsFoundedUnderItsOwnName` | not tested | |
+| /hx-travel | `/hx-travel <found-place>` | Travels to a discovered waypoint if allowed. | none | not tested | |
+| /hx-tribe-befriend | `/hx-tribe-befriend` (CREATURES) | Ties the selected group to this camp for 20 berries. | none | not tested | |
+| /hx-tribe-found | `/hx-tribe-found` (ofatech.helixcore.admin) | Starts founding a Trork camp at your location. | none | not tested | |
+| /hx-tribe-found | `/hx-tribe-found --kind=<loaded-kind>` (ofatech.helixcore.admin) | Starts founding a camp of the named kind here. | none | not tested | |
 | /hx-tribe-list | `/hx-tribe-list` (ofatech.helixcore.admin) | Lists numbered camps and members. | `CampDriverTest#anAdminListsCampsWithNumberedMembers` | not tested | |
-| /hx-tribe-part | `/hx-tribe-part` (CREATURES) | Unties the camp here or your group's only camp; no refund. | rule only: `CampTiesTest#oneCampPerGroupAndOnePerPayingPlayerUntilTheTieEnds` | not tested | |
+| /hx-tribe-part | `/hx-tribe-part` (CREATURES) | Unties the camp here or your group's only camp; no refund. | none | not tested | |
 | /hx-tribe-rank | `/hx-tribe-rank 1 2 worker` (ofatech.helixcore.admin) | List first; makes the member a worker. | none | not tested | |
 | /hx-tribe-rank | `/hx-tribe-rank 1 2 warrior` (ofatech.helixcore.admin) | List first; makes the member a warrior. | none | not tested | |
 | /hx-tribe-rank | `/hx-tribe-rank 1 2 elder` (ofatech.helixcore.admin) | List first; makes the member an elder. | `CampDriverTest#aMemberNumberMeansWhoeverWasShownUnderIt` | not tested | |
 | /hx-tribe-rank | `/hx-tribe-rank 1 2 chief` (ofatech.helixcore.admin) | List first; promotes new chief and demotes old one. | `CampDriverTest#anAdminSetsAMembersRank` | not tested | |
-| /hx-tribe-rank | `/hx-tribe-rank 1 2 <custom-rank>` (ofatech.helixcore.admin) | Uses a rank declared by the loaded camp kind. | rule only: `CampDriverTest#aModsKindWakesItsCampsAndRanksThemItsOwnWay` | not tested | |
+| /hx-tribe-rank | `/hx-tribe-rank 1 2 <custom-rank>` (ofatech.helixcore.admin) | Uses a rank declared by the loaded camp kind. | none | not tested | |
 | /hx-tribe-remove | `/hx-tribe-remove 1` (ofatech.helixcore.admin) | List first; confirm removal of camp, members and store. | `CampDriverTest#anAdminStopsStartsAndRemovesACampByItsNumber` (handler) | not tested | |
 | /hx-tribe-start | `/hx-tribe-start 1` (ofatech.helixcore.admin) | List first; resumes the camp. | `CampDriverTest#anAdminStopsStartsAndRemovesACampByItsNumber` | not tested | |
 | /hx-tribe-stop | `/hx-tribe-stop 1` (ofatech.helixcore.admin) | List first; stops the camp. | `CampDriverTest#anAdminStopsStartsAndRemovesACampByItsNumber` | not tested | |
@@ -330,13 +331,13 @@ Each was seen to fail in a test first.
 | /hx-unique-claim | `/hx-unique-claim <power>` (ofatech.helixcore.admin) | Claims the one-holder power if available. | none | not tested | |
 | /hx-unique-release | `/hx-unique-release <power>` (ofatech.helixcore.admin) | Repeat within 30s to remove its current holder. | none | not tested | |
 | /hx-uniques | `/hx-uniques` | Lists unique powers and holders. | none | not tested | |
-| /hx-unlock | `/hx-unlock <option>` (ofatech.helixcore.admin) | Unlocks the named option. | rule only: `SystemServicesTest#aPlayerHoldsOneOptionPerGroupAndOnlyOnesTheyUnlocked` | not tested | |
+| /hx-unlock | `/hx-unlock <option>` (ofatech.helixcore.admin) | Unlocks the named option. | none | not tested | |
 | /hx-use | `/hx-use <owned-ability>` (ofatech.helixcore.admin) | Uses the ability without a key. | `HelixCommandsTest#aCharacterGoesFromRaceToAbilityToQuestToSkill` | not tested | |
 | /hx-war-end | `/hx-war-end 1` (ofatech.helixcore.admin) | List first; confirm to end the shown war. | `WarCommandsTest#anAdminEndsTheWarTheyWereShown` (handler) | not tested | |
 | /hx-wars | `/hx-wars` (ofatech.helixcore.admin) | Lists numbered wars. | `WarCommandsTest#anAdminEndsTheWarTheyWereShown` | not tested | |
 | /hx-weapon-xp | `/hx-weapon-xp <weapon> 10` (ofatech.helixcore.admin) | Adds weapon experience. | none | not tested | |
 | /hx-wheel | `/hx-wheel` | Opens the power wheel. | none | not tested | |
-| /hx-xp | `/hx-xp 10` (ofatech.helixcore.admin) | Adds character XP and reports level. | rule only: `SystemServicesTest#experienceBecomesLevelsThatPayPointsAndFireSignals` | not tested | |
+| /hx-xp | `/hx-xp 10` (ofatech.helixcore.admin) | Adds character XP and reports level. | none | not tested | |
 
 ## Screens and buttons
 
@@ -350,7 +351,7 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | /hx-hub — Close | Click Close in the header | Dismisses the page. | none | not tested | |
 | /hx-hub — Game Back | Use the shared Back control | Dismisses the page. | none | not tested | |
 | /hx-hub — confirmation step | Click a dangerous card once, then the same button within 30 seconds | First press explains and arms it; second acts if the displayed stakes did not change. Changing tabs clears it. | HubSessionTest#aDestructiveButtonMustBePressedTwice | not tested | |
-| Mod Hub — HelixCore page list | Run `/cc-hub`, open Mod Hub, then select a HelixCore page | Shows the registered pages for your permissions, including Forms; on 0.30.0 also Group, Summons and All groups. | HubPagesTest#thePagesAreMadeWithTheirIdsAndTranslatedNames | not tested | |
+| Mod Hub — HelixCore page list | Run `/cc-hub`, open Mod Hub, then select a HelixCore page | Shows the registered pages for your permissions, including Forms; on 0.30.0 also Group, Summons and All groups. | none | not tested | |
 | Mod Hub — Character — Skill wheel | Click Skill wheel below the cards | Opens the custom wheel for you. | HubPagesTest#theCharacterPageOpensTheWheelAndTheAccessories | not tested | |
 | Mod Hub — Character — Accessories | Click Accessories below the cards | Opens the accessory page for you. | HubPagesTest#theCharacterPageOpensTheWheelAndTheAccessories | not tested | |
 | Mod Hub — Forms page | Open Forms with learned forms | Shows current, learned and unavailable forms with benefit, cost, duration and cooldown details. A search field appears only above 12 cards. | HubPagesTest#theHubsFormsPageSearchesAboveTwelveForms | not tested | |
@@ -450,13 +451,13 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | /hx-hub — Character — +1 attribute | `/hx-hub` → Character: With an unspent point, click +1. | Spends one point on that attribute. | ScreensTest#spendingSeveralPointsAtOnceTakesTwoPressesAndOnePointTakesOne | not tested | |
 | /hx-hub — Character — +N attribute | `/hx-hub` → Character: When several points fit, click the bulk button twice. | Spends the displayed number after confirmation. | ScreensTest#spendingSeveralPointsAtOnceTakesTwoPressesAndOnePointTakesOne | not tested | |
 | /hx-hub — Character — Choose path | `/hx-hub` → Character: On an available path choice, click Choose. | Saves the choice and shows chosen/locked alternatives. | CharacterTabTest#itShowsLevelRankAttributesGeneStandingAndChoicesAndAPressChooses | not tested | |
-| Mod Hub — Character page | /cc-hub → Mod Hub → Character | Level, XP and resource bars; rank, attributes, age, air, exposure, needs, lineage, standings, genes, path-choice cards when available. | HubPagesTest#thePagesAreMadeWithTheirIdsAndTranslatedNames | not tested | |
+| Mod Hub — Character page | /cc-hub → Mod Hub → Character | Level, XP and resource bars; rank, attributes, age, air, exposure, needs, lineage, standings, genes, path-choice cards when available. | none | not tested | |
 | Mod Hub — Character — +1 attribute | /cc-hub → Mod Hub → Character: With an unspent point, click +1. | Spends one point on that attribute. | none | not tested | |
 | Mod Hub — Character — +N attribute | /cc-hub → Mod Hub → Character: When several points fit, click the bulk button twice. | Spends the displayed number after confirmation. | none | not tested | |
 | Mod Hub — Character — Choose path | /cc-hub → Mod Hub → Character: On an available path choice, click Choose. | Saves the choice and shows chosen/locked alternatives. | none | not tested | |
 | /hx-hub — Skills page | `/hx-hub` → Skills | Skill-tree cards with learned/total progress and points. | SystemServicesTest#theHubListsTreesAndClaimsAQuestWithoutACommand | not tested | |
 | /hx-hub — Skills — Open tree | `/hx-hub` → Skills: Click Open on a tree card. | Opens its custom Skill Tree page. | SystemServicesTest#theHubListsTreesAndClaimsAQuestWithoutACommand | not tested | |
-| Mod Hub — Skills page | /cc-hub → Mod Hub → Skills | Skill-tree cards with learned/total progress and points. | HubPagesTest#thePagesAreMadeWithTheirIdsAndTranslatedNames | not tested | |
+| Mod Hub — Skills page | /cc-hub → Mod Hub → Skills | Skill-tree cards with learned/total progress and points. | none | not tested | |
 | Mod Hub — Skills — Open tree | /cc-hub → Mod Hub → Skills: Click Open on a tree card. | Opens its custom Skill Tree page. | none | not tested | |
 | /hx-hub — Abilities page | `/hx-hub` → Abilities | Per-ability cards show ownership, availability, assignment and details. | ScreensTest#theAbilitiesTabListsEveryAbilityWhoseItIsAndItsSlot | not tested | |
 | Mod Hub — Abilities page | /cc-hub → Mod Hub → Abilities | Per-ability cards show ownership, availability, assignment and details. | HubPagesTest#theRealTabsDrawForAPlayerWithNoDataInTheirOwnLanguage | not tested | |
@@ -464,19 +465,19 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | Mod Hub — Traits page | /cc-hub → Mod Hub → Traits | Current traits and appearance modifiers. | HubPagesTest#theRealTabsDrawForAPlayerWithNoDataInTheirOwnLanguage | not tested | |
 | /hx-hub — Races page | `/hx-hub` → Races | Registered races, requirements and gifts. | ScreensTest#theRacesTabOffersThePickerOnlyToACharacterWithoutDna | not tested | |
 | /hx-hub — Races — Open picker | `/hx-hub` → Races: With no DNA, click Open picker on a race card. | Opens the race selection step. | ScreensTest#theRacesTabOffersThePickerOnlyToACharacterWithoutDna | not tested | |
-| Mod Hub — Races page | /cc-hub → Mod Hub → Races | Registered races, requirements and gifts. | HubPagesTest#thePagesAreMadeWithTheirIdsAndTranslatedNames | not tested | |
+| Mod Hub — Races page | /cc-hub → Mod Hub → Races | Registered races, requirements and gifts. | none | not tested | |
 | Mod Hub — Races — Open picker | /cc-hub → Mod Hub → Races: With no DNA, click Open picker on a race card. | Opens the race selection step. | HubPagesTest#openButtonsOpenOurPageForThePlayerWhoPressedAndAStaleOneDoesNothing | not tested | |
 | /hx-hub — Quests page | `/hx-hub` → Quests | Quest cards show missing prerequisites or locked, available, active, claimable and claimed states with progress. | SystemServicesTest#theHubListsTreesAndClaimsAQuestWithoutACommand | not tested | |
 | /hx-hub — Quests — Start | `/hx-hub` → Quests: Click Start on an available quest. | Starts that quest. | SystemServicesTest#theHubListsTreesAndClaimsAQuestWithoutACommand | not tested | |
 | /hx-hub — Quests — Claim | `/hx-hub` → Quests: Complete the objectives, then click Claim. | Grants the quest reward and marks it claimed. | SystemServicesTest#theHubListsTreesAndClaimsAQuestWithoutACommand | not tested | |
 | /hx-hub — Quests — Track | `/hx-hub` → Quests: Click Track on a running quest. | Puts that quest on the shared tracker; card says On your screen. | TrackerTest#theQuestTabTracksAStartedQuestAndShowsThatItDid | not tested | |
-| Mod Hub — Quests page | /cc-hub → Mod Hub → Quests | Quest cards show missing prerequisites or locked, available, active, claimable and claimed states with progress. | HubPagesTest#thePagesAreMadeWithTheirIdsAndTranslatedNames | not tested | |
+| Mod Hub — Quests page | /cc-hub → Mod Hub → Quests | Quest cards show missing prerequisites or locked, available, active, claimable and claimed states with progress. | none | not tested | |
 | Mod Hub — Quests — Start | /cc-hub → Mod Hub → Quests: Click Start on an available quest. | Starts that quest. | none | not tested | |
 | Mod Hub — Quests — Claim | /cc-hub → Mod Hub → Quests: Complete the objectives, then click Claim. | Grants the quest reward and marks it claimed. | none | not tested | |
 | Mod Hub — Quests — Track | /cc-hub → Mod Hub → Quests: Click Track on a running quest. | Puts that quest on the shared tracker; card says On your screen. | none | not tested | |
 | /hx-hub — Shop page | `/hx-hub` → Shop | Offer cards show prices and whether available, locked or bought. | none | not tested | |
 | /hx-hub — Shop — Buy | `/hx-hub` → Shop: Click Buy on an available offer with enough energy. | Pays the price and gives the offer reward. | none | not tested | |
-| Mod Hub — Shop page | /cc-hub → Mod Hub → Shop | Offer cards show prices and whether available, locked or bought. | HubPagesTest#thePagesAreMadeWithTheirIdsAndTranslatedNames | not tested | |
+| Mod Hub — Shop page | /cc-hub → Mod Hub → Shop | Offer cards show prices and whether available, locked or bought. | none | not tested | |
 | Mod Hub — Shop — Buy | /cc-hub → Mod Hub → Shop: Click Buy on an available offer with enough energy. | Pays the price and gives the offer reward. | none | not tested | |
 | /hx-hub — Group page | `/hx-hub` → Group | Membership and application cards, selected-group roster/perks/relations/faction, contracts, tracked contracts and retained creatures. | HubGroupTabTest#everyGroupHasACardAndTheMainOneIsMarked | not tested | |
 | /hx-hub — Group — Collect contract items | `/hx-hub` → Group: With waiting items, click Collect. | Collects the pending contract items into inventory. | HubContractsTest#waitingItemsHaveACard | not tested | |
@@ -586,24 +587,24 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | /hx-hub — Constructs page | `/hx-hub` → Constructs | Saved blueprint cards with each size and current selection. | ConstructServiceTest#theSecondPressDoesNotDeleteAShapeThatWasSavedAgain | not tested | |
 | /hx-hub — Constructs — Choose | `/hx-hub` → Constructs: Click Choose on another blueprint. | Selects the blueprint used by the construct power. | none | not tested | |
 | /hx-hub — Constructs — Delete | `/hx-hub` → Constructs: Click Delete twice on a saved blueprint. | Deletes the blueprint. | ConstructServiceTest#theSecondPressDoesNotDeleteAShapeThatWasSavedAgain | not tested | |
-| Mod Hub — Constructs page | /cc-hub → Mod Hub → Constructs | Saved blueprint cards with each size and current selection. | HubPagesTest#thePagesAreMadeWithTheirIdsAndTranslatedNames | not tested | |
+| Mod Hub — Constructs page | /cc-hub → Mod Hub → Constructs | Saved blueprint cards with each size and current selection. | none | not tested | |
 | Mod Hub — Constructs — Choose | /cc-hub → Mod Hub → Constructs: Click Choose on another blueprint. | Selects the blueprint used by the construct power. | none | not tested | |
 | Mod Hub — Constructs — Delete | /cc-hub → Mod Hub → Constructs: Click Delete twice on a saved blueprint. | Deletes the blueprint. | none | not tested | |
 | /hx-hub — Weapons page | `/hx-hub` → Weapons | Weapon line cards with current forms and locked/available next evolutions. | MeterAndWeaponTest#theWeaponsTabHidesAWeaponNeverWieldedAndMarksAFinishedOne | not tested | |
 | /hx-hub — Weapons — Evolve | `/hx-hub` → Weapons: With required progress and weapon conditions, click Evolve. | Evolves the weapon to the shown rung. | none | not tested | |
-| Mod Hub — Weapons page | /cc-hub → Mod Hub → Weapons | Weapon line cards with current forms and locked/available next evolutions. | HubPagesTest#thePagesAreMadeWithTheirIdsAndTranslatedNames | not tested | |
+| Mod Hub — Weapons page | /cc-hub → Mod Hub → Weapons | Weapon line cards with current forms and locked/available next evolutions. | none | not tested | |
 | Mod Hub — Weapons — Evolve | /cc-hub → Mod Hub → Weapons: With required progress and weapon conditions, click Evolve. | Evolves the weapon to the shown rung. | none | not tested | |
 | /hx-hub — Training page | `/hx-hub` → Training | Installed drill cards. | none | not tested | |
 | /hx-hub — Training — Train | `/hx-hub` → Training: Click Train on a drill. | Opens that drill's custom page. | none | not tested | |
-| Mod Hub — Training page | /cc-hub → Mod Hub → Training | Installed drill cards. | HubPagesTest#thePagesAreMadeWithTheirIdsAndTranslatedNames | not tested | |
+| Mod Hub — Training page | /cc-hub → Mod Hub → Training | Installed drill cards. | none | not tested | |
 | Mod Hub — Training — Train | /cc-hub → Mod Hub → Training: Click Train on a drill. | Opens that drill's custom page. | none | not tested | |
 | /hx-hub — Travel page | `/hx-hub` → Travel | Known destinations with available/locked travel cards. | TravelTabTest#aFoundPlaceHasAGoButtonAndAnotherIsLocked | not tested | |
 | /hx-hub — Travel — Go | `/hx-hub` → Travel: Click Go on an available destination. | Travels to it or reports why travel failed. | none | not tested | |
-| Mod Hub — Travel page | /cc-hub → Mod Hub → Travel | Known destinations with available/locked travel cards. | HubPagesTest#thePagesAreMadeWithTheirIdsAndTranslatedNames | not tested | |
+| Mod Hub — Travel page | /cc-hub → Mod Hub → Travel | Known destinations with available/locked travel cards. | none | not tested | |
 | Mod Hub — Travel — Go | /cc-hub → Mod Hub → Travel: Click Go on an available destination. | Travels to it or reports why travel failed. | none | not tested | |
 | /hx-hub — Bonds page | `/hx-hub` → Bonds | Current bond cards sorted for the player. | BondServiceTest#theBondsTabShowsTheStageAndEndsOnlyOnTheSecondPress | not tested | |
 | /hx-hub — Bonds — End | `/hx-hub` → Bonds: Click End twice on a bond. | Ends that bond if still present. | BondServiceTest#theBondsTabShowsTheStageAndEndsOnlyOnTheSecondPress | not tested | |
-| Mod Hub — Bonds page | /cc-hub → Mod Hub → Bonds | Current bond cards sorted for the player. | HubPagesTest#thePagesAreMadeWithTheirIdsAndTranslatedNames | not tested | |
+| Mod Hub — Bonds page | /cc-hub → Mod Hub → Bonds | Current bond cards sorted for the player. | none | not tested | |
 | Mod Hub — Bonds — End | /cc-hub → Mod Hub → Bonds: Click End twice on a bond. | Ends that bond if still present. | none | not tested | |
 | /hx-hub — Spell page | `/hx-hub` → Spell | Known elements and shapes, strength controls and compose card. | CustomSpellServiceTest#composedOnTheSpellTab | not tested | |
 | /hx-hub — Spell — Choose element | `/hx-hub` → Spell: Click Choose on a known element. | Changes the selected element. | CustomSpellServiceTest#composedOnTheSpellTab | not tested | |
@@ -611,7 +612,7 @@ Current checkout, static inspection. Repeated content-driven buttons (races, abi
 | /hx-hub — Spell — Weaker | `/hx-hub` → Spell: Click Weaker. | Reduces strength, down to 1. | CustomSpellServiceTest#composedOnTheSpellTab | not tested | |
 | /hx-hub — Spell — Stronger | `/hx-hub` → Spell: Click Stronger. | Increases strength, up to your limit. | CustomSpellServiceTest#composedOnTheSpellTab | not tested | |
 | /hx-hub — Spell — Compose | `/hx-hub` → Spell: Choose both parts, then click Compose. | Builds the spell choice with the displayed strength. | CustomSpellServiceTest#composedOnTheSpellTab | not tested | |
-| Mod Hub — Spell page | /cc-hub → Mod Hub → Spell | Known elements and shapes, strength controls and compose card. | HubPagesTest#thePagesAreMadeWithTheirIdsAndTranslatedNames | not tested | |
+| Mod Hub — Spell page | /cc-hub → Mod Hub → Spell | Known elements and shapes, strength controls and compose card. | none | not tested | |
 | Mod Hub — Spell — Choose element | /cc-hub → Mod Hub → Spell: Click Choose on a known element. | Changes the selected element. | none | not tested | |
 | Mod Hub — Spell — Choose shape | /cc-hub → Mod Hub → Spell: Click Choose on a known shape. | Changes the selected shape. | none | not tested | |
 | Mod Hub — Spell — Weaker | /cc-hub → Mod Hub → Spell: Click Weaker. | Reduces strength, down to 1. | none | not tested | |
@@ -1146,53 +1147,53 @@ Test names are source matches for the interface method or an overriding implemen
 |---|---|---|---|---|---|
 | `HelixCoreApi.get` | from a mod: `HelixCoreApi.get()` | Returns the running API or throws IllegalStateException if it is unavailable. | `HelixCoreApiTest#thePublishedApiIsFoundUntilItIsCleared` | not tested |  |
 | `HelixCoreApi.find` | from a mod: `HelixCoreApi.find()` | Returns the running API as an Optional, empty if it is unavailable. | `HelixCoreApiTest#beforeSetupGetThrowsAndFindIsEmpty` | not tested |  |
-| `HelixCoreApi.abilities` | from a mod: `api.abilities()` | Returns abilities and combos. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.powers` | from a mod: `api.powers()` | Returns what sources give players: abilities, traits, species tags, energies and looks. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.energies` | from a mod: `api.energies()` | Returns energies other than the game's Mana. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.genetics` | from a mod: `api.genetics()` | Returns DNA, gene expression, species and races. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
+| `HelixCoreApi.abilities` | from a mod: `api.abilities()` | Returns abilities and combos. | none | not tested |  |
+| `HelixCoreApi.powers` | from a mod: `api.powers()` | Returns what sources give players: abilities, traits, species tags, energies and looks. | none | not tested |  |
+| `HelixCoreApi.energies` | from a mod: `api.energies()` | Returns energies other than the game's Mana. | none | not tested |  |
+| `HelixCoreApi.genetics` | from a mod: `api.genetics()` | Returns DNA, gene expression, species and races. | none | not tested |  |
 | `HelixCoreApi.appearance` | from a mod: `api.appearance()` | Returns the true and human-like forms of players whose race has its own body. | none | not tested |  |
-| `HelixCoreApi.progress` | from a mod: `api.progress()` | Returns skill trees, skill points, quests and signals. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.movement` | from a mod: `api.movement()` | Returns ropes, powered flight, effects and who a player looks at; what the ability kits are built from. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.levels` | from a mod: `api.levels()` | Returns levels, experience, attributes and ranks. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.choices` | from a mod: `api.choices()` | Returns classes, jobs, titles: groups of options a player holds one of. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.offers` | from a mod: `api.offers()` | Returns "choose one" offers: a player is shown a few options and takes one. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
+| `HelixCoreApi.progress` | from a mod: `api.progress()` | Returns skill trees, skill points, quests and signals. | none | not tested |  |
+| `HelixCoreApi.movement` | from a mod: `api.movement()` | Returns ropes, powered flight, effects and who a player looks at; what the ability kits are built from. | none | not tested |  |
+| `HelixCoreApi.levels` | from a mod: `api.levels()` | Returns levels, experience, attributes and ranks. | none | not tested |  |
+| `HelixCoreApi.choices` | from a mod: `api.choices()` | Returns classes, jobs, titles: groups of options a player holds one of. | none | not tested |  |
+| `HelixCoreApi.offers` | from a mod: `api.offers()` | Returns "choose one" offers: a player is shown a few options and takes one. | none | not tested |  |
 | `HelixCoreApi.creatures` | from a mod: `api.creatures()` | Returns NPCs with powers, levels and tactics: bosses, ranked mobs. | none | not tested |  |
-| `HelixCoreApi.areas` | from a mod: `api.areas()` | Returns the level range of a whole world. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.memory` | from a mod: `api.memory()` | What creatures remember about players. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.encounters` | from a mod: `api.encounters()` | Who fought in Hytale's encounters, and what they are paid. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.rivals` | from a mod: `api.rivals()` | Creatures that killed a player and come back for them. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.tribes` | from a mod: `api.tribes()` | Camps of creatures that gather wood and build. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.groups` | from a mod: `api.groups()` | Returns parties, guilds and clans whose members share perks. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
+| `HelixCoreApi.areas` | from a mod: `api.areas()` | Returns the level range of a whole world. | none | not tested |  |
+| `HelixCoreApi.memory` | from a mod: `api.memory()` | What creatures remember about players. | none | not tested |  |
+| `HelixCoreApi.encounters` | from a mod: `api.encounters()` | Who fought in Hytale's encounters, and what they are paid. | none | not tested |  |
+| `HelixCoreApi.rivals` | from a mod: `api.rivals()` | Creatures that killed a player and come back for them. | none | not tested |  |
+| `HelixCoreApi.tribes` | from a mod: `api.tribes()` | Camps of creatures that gather wood and build. | none | not tested |  |
+| `HelixCoreApi.groups` | from a mod: `api.groups()` | Returns parties, guilds and clans whose members share perks. | none | not tested |  |
 | `HelixCoreApi.factions` | from a mod: `api.factions()` | Groups joined into factions. | none | not tested |  |
-| `HelixCoreApi.contracts` | from a mod: `api.contracts()` | Contracts between two groups that the server judges by itself. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
+| `HelixCoreApi.contracts` | from a mod: `api.contracts()` | Contracts between two groups that the server judges by itself. | none | not tested |  |
 | `HelixCoreApi.summons` | from a mod: `api.summons()` | Returns creatures a player owns and calls to their side. | none | not tested |  |
-| `HelixCoreApi.individuals` | from a mod: `api.individuals()` | Returns creatures with a saved record of their own: named summons and adopted creatures. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
+| `HelixCoreApi.individuals` | from a mod: `api.individuals()` | Returns creatures with a saved record of their own: named summons and adopted creatures. | none | not tested |  |
 | `HelixCoreApi.spells` | from a mod: `api.spells()` | Returns the spells players compose for themselves. | none | not tested |  |
 | `HelixCoreApi.shop` | from a mod: `api.shop()` | Returns a shop paid with an energy used as a currency. | none | not tested |  |
-| `HelixCoreApi.forms` | from a mod: `api.forms()` | Returns forms: shapes a player takes for a while. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.items` | from a mod: `api.items()` | Returns items as a source of powers, and accessory slots. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.actions` | from a mod: `api.actions()` | Returns running actions: what scripted abilities do. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.standings` | from a mod: `api.standings()` | Returns values a player's deeds move, such as karma. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.meters` | from a mod: `api.meters()` | Returns bars that fill from what a player does, such as rage. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.uniques` | from a mod: `api.uniques()` | Returns powers only one player on the server can hold at a time. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.flags` | from a mod: `api.flags()` | Returns flags of the whole server: the progress everyone shares. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
+| `HelixCoreApi.forms` | from a mod: `api.forms()` | Returns forms: shapes a player takes for a while. | none | not tested |  |
+| `HelixCoreApi.items` | from a mod: `api.items()` | Returns items as a source of powers, and accessory slots. | none | not tested |  |
+| `HelixCoreApi.actions` | from a mod: `api.actions()` | Returns running actions: what scripted abilities do. | none | not tested |  |
+| `HelixCoreApi.standings` | from a mod: `api.standings()` | Returns values a player's deeds move, such as karma. | none | not tested |  |
+| `HelixCoreApi.meters` | from a mod: `api.meters()` | Returns bars that fill from what a player does, such as rage. | none | not tested |  |
+| `HelixCoreApi.uniques` | from a mod: `api.uniques()` | Returns powers only one player on the server can hold at a time. | none | not tested |  |
+| `HelixCoreApi.flags` | from a mod: `api.flags()` | Returns flags of the whole server: the progress everyone shares. | none | not tested |  |
 | `HelixCoreApi.calendar` | from a mod: `api.calendar()` | The server's years and seasons, if a pack gives it a calendar. | none | not tested |  |
-| `HelixCoreApi.duels` | from a mod: `api.duels()` | Returns duels: fights two players agree to, which nobody dies of. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.travel` | from a mod: `api.travel()` | Returns places players find and travel between. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.homes` | from a mod: `api.homes()` | Returns homes: places that belong to players, with a list of who has been invited in. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.aging` | from a mod: `api.aging()` | Returns things that grow older: what a player is, what is bonded to them, and the items they keep. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.bonds` | from a mod: `api.bonds()` | Returns ties between two players that deepen with age. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.rites` | from a mod: `api.rites()` | Returns rites: patterns of blocks that do something when their centre is used. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.training` | from a mod: `api.training()` | Returns training minigames that pay an energy for the points scored. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.weapons` | from a mod: `api.weapons()` | Returns weapons that grow with their wielder and are released into stronger states. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.afflictions` | from a mod: `api.afflictions()` | Returns things that worsen with time until cured, such as a venom. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.needs` | from a mod: `api.needs()` | Returns what a race needs to survive: food, water, air. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.kinds` | from a mod: `api.kinds()` | Returns kinds of actions, requirements, conditions and contributions your mod invents, for packs and code. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
+| `HelixCoreApi.duels` | from a mod: `api.duels()` | Returns duels: fights two players agree to, which nobody dies of. | none | not tested |  |
+| `HelixCoreApi.travel` | from a mod: `api.travel()` | Returns places players find and travel between. | none | not tested |  |
+| `HelixCoreApi.homes` | from a mod: `api.homes()` | Returns homes: places that belong to players, with a list of who has been invited in. | none | not tested |  |
+| `HelixCoreApi.aging` | from a mod: `api.aging()` | Returns things that grow older: what a player is, what is bonded to them, and the items they keep. | none | not tested |  |
+| `HelixCoreApi.bonds` | from a mod: `api.bonds()` | Returns ties between two players that deepen with age. | none | not tested |  |
+| `HelixCoreApi.rites` | from a mod: `api.rites()` | Returns rites: patterns of blocks that do something when their centre is used. | none | not tested |  |
+| `HelixCoreApi.training` | from a mod: `api.training()` | Returns training minigames that pay an energy for the points scored. | none | not tested |  |
+| `HelixCoreApi.weapons` | from a mod: `api.weapons()` | Returns weapons that grow with their wielder and are released into stronger states. | none | not tested |  |
+| `HelixCoreApi.afflictions` | from a mod: `api.afflictions()` | Returns things that worsen with time until cured, such as a venom. | none | not tested |  |
+| `HelixCoreApi.needs` | from a mod: `api.needs()` | Returns what a race needs to survive: food, water, air. | none | not tested |  |
+| `HelixCoreApi.kinds` | from a mod: `api.kinds()` | Returns kinds of actions, requirements, conditions and contributions your mod invents, for packs and code. | none | not tested |  |
 | `HelixCoreApi.npcs` | from a mod: `api.npcs()` | Returns using, giving to and talking to NPCs. | none | not tested |  |
-| `HelixCoreApi.signals` | from a mod: `api.signals()` | Returns telling your code what happens to players. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.bestiary` | from a mod: `api.bestiary()` | Returns the API for bestiary entries and discoveries. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.constructs` | from a mod: `api.constructs()` | Returns the shapes players save and build. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `HelixCoreApi.tracking` | from a mod: `api.tracking()` | Returns the quest or contract a player keeps on their screen. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
+| `HelixCoreApi.signals` | from a mod: `api.signals()` | Returns telling your code what happens to players. | none | not tested |  |
+| `HelixCoreApi.bestiary` | from a mod: `api.bestiary()` | Returns the API for bestiary entries and discoveries. | none | not tested |  |
+| `HelixCoreApi.constructs` | from a mod: `api.constructs()` | Returns the shapes players save and build. | none | not tested |  |
+| `HelixCoreApi.tracking` | from a mod: `api.tracking()` | Returns the quest or contract a player keeps on their screen. | none | not tested |  |
 | `HelixCoreApi.packs` | from a mod: `api.packs()` | Returns loading content written as JSON. | none | not tested |  |
 | `HelixCoreApi.theme` | from a mod: `api.theme(theme)` | Sets the fallback look of HelixCore's own HUD and pages: one of the three that ship with HelixCore, or a folder of a content mod's own asset pack. | none | not tested |  |
 | `AbilitiesApi.register` | from a mod: `api.abilities().register(ability)` / `api.abilities().register(modId, priority, ability)` / `api.abilities().register(combo)` / `api.abilities().register(modId, priority, combo)` | Registers an ability or combo; explicit mod and priority control collision resolution. | `AddonClashTest#theCallWithoutAModStillReplacesWhatItRegisteredBefore` | not tested |  |
@@ -1402,7 +1403,7 @@ Test names are source matches for the interface method or an overriding implemen
 | `GroupsApi.may` | from a mod: `api.groups().may(player, groupId, permission)` | Returns whether a player is the group's owner or has a rank its type trusts with this. | `GroupPermissionTest#aRankCanBeTrustedWithEachPermission` | not tested |  |
 | `GroupsApi.level` | from a mod: `api.groups().level(group)` | Returns its level, from 1. | `GroupAndCreatureTest#membersShareThePerksTheirGroupQualifiesFor` | not tested |  |
 | `GroupsApi.select` | from a mod: `api.groups().select(player, groupId)` | Chooses which of the player's groups their group commands act on, as /hx-group-select does. | `HubGroupTabTest#joiningAFactionTakesASecondPressAndSaysWhatEnds` | not tested |  |
-| `HomesApi.rules` | from a mod: `api.homes().rules(rules)` | Says which blocks are beds and doors and what a house needs. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
+| `HomesApi.rules` | from a mod: `api.homes().rules(rules)` | Says which blocks are beds and doors and what a house needs. | none | not tested |  |
 | `HomesApi.register` | from a mod: `api.homes().register(resident)` / `api.homes().register(modId, priority, resident)` | The same, saying which mod registers it. | `HomeServiceTest#breakingAHomeTellsOfEveryTownspersonWhoLeftIt` | not tested |  |
 | `HomesApi.invite` | from a mod: `api.homes().invite(owner, guest, invited)` | Invites a player into every home of the owner, or takes the invitation back. | `HomeServiceTest#theOneWhoNeedsAnInvitationIsPutBackOutsideUntilInvitedIn` | not tested |  |
 | `HomesApi.of` | from a mod: `api.homes().of(player)` | Returns the player's homes. | `HomeServiceTest#aBedMakesAClosedRoomAHomeAndRoomsBehindItsDoorsAreTheSameHouse` | not tested |  |
@@ -1571,10 +1572,10 @@ Test names are source matches for the interface method or an overriding implemen
 | `TribesApi.registerHuts` | from a mod: `api.tribes().registerHuts(race, learningSpeed, huts, from)` / `api.tribes().registerHuts(race, huts, from)` | Registers larger hut designs for a camp race and how quickly camps learn them. | none | not tested |  |
 | `TribesApi.huts` | from a mod: `api.tribes().huts(race)` | The bigger huts of a race, in the order they are learnt. | none | not tested |  |
 | `TribesApi.look` | from a mod: `api.tribes().look(race)` | The look camps of this race get now. | none | not tested |  |
-| `TribesApi.camps` | from a mod: `api.tribes().camps()` | Also empty while the saved camps cannot be read. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
+| `TribesApi.camps` | from a mod: `api.tribes().camps()` | Also empty while the saved camps cannot be read. | none | not tested |  |
 | `TribesApi.find` | from a mod: `api.tribes().find(camp)` | Returns the camp with this ID, if known. | `CampDriverTest#anotherModStopsAndStartsACamp` | not tested |  |
 | `TribesApi.ranks` | from a mod: `api.tribes().ranks(kind)` | Returns the ranks of a kind, lowest first; empty if the kind is not registered. | `CampDriverTest#aModsKindWakesItsCampsAndRanksThemItsOwnWay` | not tested |  |
-| `TribesApi.found` | from a mod: `api.tribes().found(kind, world, x, z, answer)` | Asks for a camp on land of any age, with the refusals an admin's own command gets. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
+| `TribesApi.found` | from a mod: `api.tribes().found(kind, world, x, z, answer)` | Asks for a camp on land of any age, with the refusals an admin's own command gets. | none | not tested |  |
 | `TribesApi.stop` | from a mod: `api.tribes().stop(camp)` | Pauses a running camp; returns false for a village or if the pause cannot be saved. | `CampDriverTest#anotherModStopsAndStartsACamp` | not tested |  |
 | `TribesApi.start` | from a mod: `api.tribes().start(camp)` | Starts tending the camp again, or returns a refusal. | `CampDriverTest#anotherModStopsAndStartsACamp` | not tested |  |
 | `TribesApi.remove` | from a mod: `api.tribes().remove(camp)` | Its members and store go and what it owes the land is paid; the huts stay as blocks. | `CampDriverTest#aCampWhoseModIsGoneLiesDormantButCanBeRemoved` | not tested |  |
@@ -1585,9 +1586,9 @@ Test names are source matches for the interface method or an overriding implemen
 | `TribesApi.raid` | from a mod: `api.tribes().raid(player, camp)` | A player at war with the group that befriended a camp takes 10 of its wood, standing in it with none of its warriors within 16 blocks. | none | not tested |  |
 | `TribesApi.untie` | from a mod: `api.tribes().untie(camp)` | Ends a camp's tie, whichever group it is to, as an admin's command does. | `CampDriverTest#theApiBefriendsListsPartsAndUnties` | not tested |  |
 | `TribesApi.of` | from a mod: `api.tribes().of(group)` | The camps a group has befriended; none once the group is gone. | `CampDriverTest#theApiBefriendsListsPartsAndUnties` | not tested |  |
-| `TribesApi.neighbours` | from a mod: `api.tribes().neighbours(player, camp)` | What a camp's card tells a member of the group that befriended it: the nearest 4 camps of its world within 400 blocks. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `TribesApi.onChange` | from a mod: `api.tribes().onChange(listener)` | Told after the change is saved, on a thread of its own. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
-| `TribesApi.rule` | from a mod: `api.tribes().rule(rule)` | Registers a rule that allows or refuses camp actions. | `ApiDocTest#everyExampleBuildsWhatItRegisters` (stub) | not tested |  |
+| `TribesApi.neighbours` | from a mod: `api.tribes().neighbours(player, camp)` | What a camp's card tells a member of the group that befriended it: the nearest 4 camps of its world within 400 blocks. | none | not tested |  |
+| `TribesApi.onChange` | from a mod: `api.tribes().onChange(listener)` | Told after the change is saved, on a thread of its own. | none | not tested |  |
+| `TribesApi.rule` | from a mod: `api.tribes().rule(rule)` | Registers a rule that allows or refuses camp actions. | none | not tested |  |
 | `UniquesApi.register` | from a mod: `api.uniques().register(unique)` / `api.uniques().register(modId, priority, unique)` | The same, saying which mod registers it. | `UniqueServiceTest#severalHoldItUpToTheLimitAndALowerLimitTakesItFromNobody` | not tested |  |
 | `UniquesApi.claim` | from a mod: `api.uniques().claim(player, uniqueId)` | Makes a player a holder. A lowered limit takes the power from nobody; only new claims are refused. | `UniqueServiceTest#onlyOneHoldsItUntilItIsTakenOrLetGoAndARestartForgetsNothing` | not tested |  |
 | `UniquesApi.release` | from a mod: `api.uniques().release(uniqueId)` / `api.uniques().release(player, uniqueId)` | Takes a power from one player; the others keep it. | `ServiceCallsTest#choicesUniquesAndLevels` | not tested |  |
