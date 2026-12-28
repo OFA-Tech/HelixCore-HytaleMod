@@ -19,7 +19,26 @@ Each was seen to fail in a test first.
 - A pack's `homes` that is not an object is reported; a refused `items` entry changes no slot.
 - The old hub's three header buttons and the Accessories page's two headings are translated (pt-BR and es-ES need a
   native speaker).
+- Guides: commands do not run from the console, `/hx-named-give-group` asks first, and `docs/api.md` on tracking,
+  server rights, gear and the theme.
 - `tracking().track` with a contract's id works for a group that is not the selected one.
+
+## Waiting on the owner or the lead
+
+| what | waits for | my pick |
+|---|---|---|
+| Trork with both forms and the tusks (HX-906 to HX-908) | in-game try | first: every other people waits on it |
+| Camp saves, camp wood trade, camp raids, villages (48-block rule), quest reset claim | in-game try | camp saves next, they failed live |
+| Character page form button (HX-907) | drawing | states Ready, Waiting, Locked, Refused |
+| "Choose one" offer page (HX-902 step 5) | drawing | one card per option, time left, Refuse asks twice |
+| Quests page: groups, progress bars, info pane (HX-725) | drawing | draw it with the offer page |
+| Race page with Human and Trork (HX-909) | Trork try, then drawing | only those two races |
+| Hub move step 4 and the Actions page (HX-839) | drawing, and a several-field form in ControlCore | keep `/hx-hub` until both exist |
+| "Change" buttons and Group, Summons, All groups pages | ControlCore 0.30.0 release | push the local branch the day it is out |
+| Race traits change how fast a tribe learns (HX-832) | decision | not now: camp members get no race bonuses (decision 115) |
+| Learnt tribe jobs (HX-564) | a job that adds something new | wait (decision 70) |
+| Creature gear switched on for players (HX-299) | crash test in game | keep off until it passes |
+| Two group types such as `a:clan` and `a-clan` share one limit setting | decision | leave: a fix renames settings admins may have set |
 
 ## Row counts
 

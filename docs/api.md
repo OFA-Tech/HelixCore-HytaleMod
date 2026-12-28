@@ -464,7 +464,7 @@ var tracked = api.tracking().track(player, "demo:hunt");
 
 ## Who may call what
 
-**No API call checks a server right.** A command checks the right before it runs; a call does the work for whoever
+**No API call checks a server right**, apart from the two below. A command checks the right before it runs; a call does the work for whoever
 your mod passes in. Your mod decides who may make it. What a call does check are the rules of the thing itself, such
 as a group's permissions for the acting player. Calls also do not ask twice, as some commands do.
 
