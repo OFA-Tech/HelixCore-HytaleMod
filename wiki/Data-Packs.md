@@ -256,6 +256,14 @@ false` gives the race no people.
 {"campRaces": [{"id": "mypack:kobold", "home": ["mt:mars"]}]}
 ```
 
+`villages` names the game's villages of a people, by what their spawn markers' ids start with, such as `Goblin_`.
+Those villages are listed as that people's camps, and while "Native villages are camps" is on no camp with huts is
+founded for it in the normal worlds. A home world that is not a normal one still gets its tribe.
+
+```json
+{"campRaces": [{"id": "mypack:goblin", "villages": "Goblin_"}]}
+```
+
 ## Kinds from other mods
 
 A mod can add actions, needs, gives and conditions of its own. Their names always have the mod in front:
