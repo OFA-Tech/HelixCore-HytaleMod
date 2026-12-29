@@ -46,6 +46,11 @@ public final class HytaleLand {
         return heights == null ? OptionalInt.empty() : OptionalInt.of(heights.getHeight(x, z));
     }
 
+    public static long seed(String name) {
+        World world = Universe.get().getWorld(name);
+        return world == null ? 0 : world.getWorldConfig().getSeed();
+    }
+
     // Deprecated, and the only way to a distance over the ground: isWithinSpawnDistance counts height.
     @SuppressWarnings("deprecation")
     public static List<BlockSpot> spawns(String name) {

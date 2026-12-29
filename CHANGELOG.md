@@ -7,6 +7,8 @@
   gets one tribe of its own on loaded land near a player, in its native world, outside the camp limit, also on land
   already explored. Without a role of its own a race's members are people: in the race's body when it is made from the
   player's, else looking like players, with a face, hair and clothes that are saved with them. For mods: `peoples()` and `registerPeople`. Not seen in game.
+- New land also raises camps of the peoples native to a world, at most 4 peoples per world with the Trork among
+  them (server setting "Peoples per world", 0 for all). Which ones depends on the world. Not seen in game.
 - Fixed: the hub's Character page names a player's race when they have no species, and the Heritage skill node has a picture.
 - In Portuguese and Spanish, the key tag of an ability slot with no key now shows the slot number instead of a cut word.
 - Fixed: hovering a cell of the Skill wheel no longer locks the page while nothing has to change.

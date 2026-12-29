@@ -19,6 +19,7 @@ public final class TribeSettings implements Supplier<TribeRules> {
     private final Setting<Boolean> newCamps;
     private final Setting<Boolean> villages;
     private final Setting<Boolean> peoples;
+    private final Setting<Integer> peoplesPerWorld;
     private final Setting<List<String>> worlds;
     private final Setting<Integer> campLimit;
     private final Setting<Integer> memberLimit;
@@ -71,6 +72,15 @@ public final class TribeSettings implements Supplier<TribeRules> {
                 Text.key(
                         "helixcore.tribe.settings.peoples.about",
                         "Every race has a kind of camp of its own. Off puts those camps to sleep; they are kept."));
+        peoplesPerWorld = register(
+                settings,
+                "tribes-peoples-per-world",
+                SettingType.integer(0, 100),
+                4,
+                Text.key("helixcore.tribe.settings.peoples_per_world", "Peoples per world"),
+                Text.key(
+                        "helixcore.tribe.settings.peoples_per_world.about",
+                        "How many peoples new land raises in one world, the Trork among them; 0 for all. Every race still gets one tribe of its own."));
         worlds = register(
                 settings,
                 "tribes-worlds",
@@ -204,6 +214,10 @@ public final class TribeSettings implements Supplier<TribeRules> {
 
     public boolean peoples() {
         return peoples.get();
+    }
+
+    public int peoplesPerWorld() {
+        return peoplesPerWorld.get();
     }
 
     public boolean towns() {

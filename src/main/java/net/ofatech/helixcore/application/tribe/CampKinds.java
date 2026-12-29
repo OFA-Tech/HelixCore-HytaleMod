@@ -1,11 +1,18 @@
 package net.ofatech.helixcore.application.tribe;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.SplittableRandom;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.event.Subscription;
@@ -209,6 +216,44 @@ public final class CampKinds {
                                 .map(Map.Entry::getKey)
                                 .sorted())
                 .toList();
+    }
+
+    /**
+     * The kinds new land of a world raises: those of {@link #onNewLand()} and those of the races native there, of at
+     * most {@code most} peoples, the Trork counting as one; 0 for all. The seed, world and race choose which.
+     */
+    public List<String> onNewLand(Predicate<Tribe> here, int most, long seed, String world) {
+        Map<String, List<String>> peoples = new TreeMap<>();
+        Set<String> away = new HashSet<>();
+        for (Tribe tribe : tribes()) {
+            if (tribe.race().equals(TRORK)) {
+                continue;
+            }
+            if (here.test(tribe)) {
+                peoples.put(tribe.race(), new ArrayList<>(List.of(tribe.kind())));
+            } else {
+                away.add(tribe.race());
+            }
+        }
+        List<String> raised = new ArrayList<>(List.of(TRORK));
+        for (String kind : onNewLand().stream().skip(1).toList()) {
+            String people = race(kind);
+            if (people.equals(TRORK)) {
+                raised.add(kind);
+            } else if (!away.contains(people)) {
+                List<String> own = peoples.computeIfAbsent(people, key -> new ArrayList<>());
+                if (!own.contains(kind)) {
+                    own.add(kind);
+                }
+            }
+        }
+        peoples.entrySet().stream()
+                .sorted(Comparator.comparingLong(entry -> new SplittableRandom(
+                                seed ^ world.hashCode() * 31L ^ entry.getKey().hashCode() * 0x9E3779B97F4A7C15L)
+                        .nextLong()))
+                .limit(most == 0 ? Long.MAX_VALUE : most - 1)
+                .forEach(entry -> raised.addAll(entry.getValue()));
+        return raised;
     }
 
     /** A camp of a kind that is not here lies dormant. */

@@ -101,6 +101,29 @@ class CampKindsTest {
     }
 
     @Test
+    void newLandRaisesTheNativePeoplesUpToTheLimitTheTrorkCountingAsOne() {
+        kinds.register("mymod:kobold-guard", Ranks.standard(), List.of(), "mymod:kobold");
+        kinds.newLand("mymod:kobold-guard", true);
+
+        assertThat(kinds.onNewLand(tribe -> true, 0, 7, "default"))
+                .containsExactlyInAnyOrder(CampKinds.TRORK, "people:helixcore:human", "mymod:kobold-guard");
+        List<String> two = kinds.onNewLand(tribe -> true, 2, 7, "default");
+        assertThat(two)
+                .hasSize(2)
+                .startsWith(CampKinds.TRORK)
+                .isEqualTo(kinds.onNewLand(tribe -> true, 2, 7, "default"));
+        assertThat(kinds.onNewLand(tribe -> true, 1, 7, "default")).containsExactly(CampKinds.TRORK);
+        assertThat(java.util.stream.LongStream.range(0, 50)
+                        .mapToObj(seed -> kinds.onNewLand(tribe -> true, 2, seed, "default")
+                                .get(1))
+                        .distinct())
+                .hasSize(2);
+        // A people that is not native here is not raised, whatever it asked.
+        assertThat(kinds.onNewLand(tribe -> !tribe.race().equals("mymod:kobold"), 0, 7, "default"))
+                .containsExactly(CampKinds.TRORK, "people:helixcore:human");
+    }
+
+    @Test
     void theGeneratedIdsAreHelixCoresOwn() {
         assertThatThrownBy(() -> kinds.register(PEOPLE, Ranks.standard(), List.of()))
                 .isInstanceOf(IllegalArgumentException.class);

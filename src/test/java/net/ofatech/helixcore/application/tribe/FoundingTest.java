@@ -15,6 +15,7 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.controlcore.domain.model.text.Text;
+import net.ofatech.helixcore.domain.model.genetics.Race;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.CampRule;
 import net.ofatech.helixcore.domain.model.tribe.Cells;
@@ -310,6 +311,20 @@ class FoundingTest {
             assertThat(camp.kind()).isEqualTo("people:mymod:kobold");
             assertThat(camp.race()).isEqualTo("mymod:kobold");
         });
+    }
+
+    @Test
+    void newLandAlsoRaisesTheNativePeoples() {
+        kinds.peoples(id -> java.util.Optional.of(Race.HUMAN), () -> List.of(Race.HUMAN), () -> true);
+        Founding founding = founding();
+        founding.peoples((tribe, world) -> true, () -> 0, world -> 3L);
+
+        for (int cell = 0; cell < 8; cell++) {
+            generate(founding, cell);
+            founding.attempt(WORLD);
+        }
+
+        assertThat(camps).extracting(Camp::kind).contains("people:helixcore:human", CampKinds.TRORK);
     }
 
     @Test

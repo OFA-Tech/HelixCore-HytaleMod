@@ -391,22 +391,25 @@ public final class Main extends JavaPlugin {
                 .registerGlobal(
                         com.hypixel.hytale.server.core.universe.world.events.ChunkPreLoadProcessEvent.class,
                         event -> HytaleLand.generated(founding, event));
+        var nativePlaces = new net.ofatech.helixcore.application.tribe.NativePlaces() {
+            @Override
+            public java.util.List<String> of(String world) {
+                return worldPlaces.of(world);
+            }
+
+            @Override
+            public boolean knows(String name) {
+                return worldPlaces.knows(name) || HytaleCamps.hasWorld(name);
+            }
+        };
+        founding.peoples(
+                (tribe, world) -> nativePlaces.isNative(tribe.home(), world), rules::peoplesPerWorld, HytaleLand::seed);
         var owedTribes = new net.ofatech.helixcore.application.tribe.OwedTribes(
                 kinds,
                 camps,
                 rules,
                 rules::villages,
-                new net.ofatech.helixcore.application.tribe.NativePlaces() {
-                    @Override
-                    public java.util.List<String> of(String world) {
-                        return worldPlaces.of(world);
-                    }
-
-                    @Override
-                    public boolean knows(String name) {
-                        return worldPlaces.knows(name) || HytaleCamps.hasWorld(name);
-                    }
-                },
+                nativePlaces,
                 world -> HytaleCamps.players(world).stream()
                         .map(player -> new net.ofatech.controlcore.domain.model.block.BlockSpot(
                                 world, (int) player.x(), (int) player.y(), (int) player.z()))

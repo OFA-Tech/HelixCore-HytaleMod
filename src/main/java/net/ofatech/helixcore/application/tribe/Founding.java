@@ -19,8 +19,11 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
@@ -203,6 +206,18 @@ public final class Founding {
         }
         owed.put(world, new Request(kind, x, z, now.plus(OWED_FOR), true, (result, settled) -> answer.accept(result)));
         return true;
+    }
+
+    private BiPredicate<CampKinds.Tribe, String> nativeHere;
+    private IntSupplier peoplesMost;
+    private ToLongFunction<String> seeds;
+
+    /** Lets new land raise the peoples native to a world, at most {@code most} of them; see {@link CampKinds}. */
+    public void peoples(
+            BiPredicate<CampKinds.Tribe, String> nativeHere, IntSupplier most, ToLongFunction<String> seeds) {
+        this.nativeHere = nativeHere;
+        this.peoplesMost = most;
+        this.seeds = seeds;
     }
 
     public static int[] spot(long seed, String world, int cellX, int cellZ, int apart) {
@@ -651,7 +666,14 @@ public final class Founding {
 
     // The seed already chose the spot, so the spot picks the kind, the same at every look.
     private String raisedOn(Cells.Waiting waiting) {
-        List<String> asking = kinds.onNewLand();
+        String world = waiting.world();
+        List<String> asking = nativeHere == null
+                ? kinds.onNewLand()
+                : kinds.onNewLand(
+                        tribe -> nativeHere.test(tribe, world),
+                        peoplesMost.getAsInt(),
+                        seeds.applyAsLong(world),
+                        world);
         long mix = waiting.world().hashCode() ^ waiting.x() * 0x9E3779B97F4A7C15L ^ waiting.z() * 0xC2B2AE3D27D4EB4FL;
         return asking.get(new SplittableRandom(mix).nextInt(asking.size()));
     }
