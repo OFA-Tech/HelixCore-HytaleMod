@@ -252,6 +252,9 @@ name, or with MultiversalTale a place such as a moon, a planet, a star system or
 this server has, it is the normal worlds. With MultiversalTale's "Other universes" setting on, `home` may also
 name another universe, and then means any place inside it. The world must also be one of the worlds with tribes. `"counterpart":
 false` gives the race no people.
+If that tribe dies out, it is founded again after 7 game days; one an admin removed stays removed. New land raises
+more camps of the peoples native to a world, at most 4 peoples per world with the Trork among them (server setting
+"Peoples per world", 0 for all).
 
 ```json
 {"campRaces": [{"id": "mypack:kobold", "home": ["mt:mars"]}]}
