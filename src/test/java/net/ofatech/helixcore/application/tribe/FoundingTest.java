@@ -944,6 +944,7 @@ class FoundingTest {
 
         founding.foundNear(CampKinds.TRORK, WORLD, 10, 10, (result, at) -> settled.add(at));
         founding.attempt(WORLD);
+        assertThat(settled).hasSize(1).doesNotContainNull();
 
         long away = settled.getFirst().x() - 10L;
         long aside = settled.getFirst().z();
