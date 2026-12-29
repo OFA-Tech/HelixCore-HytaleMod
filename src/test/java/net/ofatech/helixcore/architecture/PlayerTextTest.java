@@ -35,6 +35,7 @@ class PlayerTextTest {
             "domain/model/tribe/TreeScan.java",
             "application/tribe/Builder.java",
             "application/tribe/Surveyor.java",
+            "application/tribe/SleepPose.java",
             "domain/model/tribe/Piece.java",
             "infrastructure/platforms/hytale/HytaleBlocks.java",
             "infrastructure/platforms/hytale/HytalePeople.java");

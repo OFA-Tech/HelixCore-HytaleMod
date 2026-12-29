@@ -3114,9 +3114,10 @@ public final class Main extends JavaPlugin {
                 actors,
                 line -> getLogger().at(Level.INFO).log("%s", line));
         ticks.put("riders", adopted::riders);
-        getEntityStoreRegistry()
-                .registerSystem(new net.ofatech.helixcore.infrastructure.platforms.hytale.HytalePeople(
-                        getEntityStoreRegistry(), summonWorld, member -> raceBody.apply(member), errors));
+        var people = new net.ofatech.helixcore.infrastructure.platforms.hytale.HytalePeople(
+                getEntityStoreRegistry(), summonWorld, member -> raceBody.apply(member), errors);
+        getEntityStoreRegistry().registerSystem(people);
+        getEntityStoreRegistry().registerSystem(people.waker());
         summons.wild(
                 adopted,
                 body -> homes.isResident(body)

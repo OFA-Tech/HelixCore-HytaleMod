@@ -4,6 +4,7 @@ import com.hypixel.hytale.codec.Codec;
 import com.hypixel.hytale.codec.KeyedCodec;
 import com.hypixel.hytale.codec.builder.BuilderCodec;
 import com.hypixel.hytale.component.AddReason;
+import com.hypixel.hytale.component.ArchetypeChunk;
 import com.hypixel.hytale.component.CommandBuffer;
 import com.hypixel.hytale.component.Component;
 import com.hypixel.hytale.component.ComponentRegistryProxy;
@@ -13,17 +14,21 @@ import com.hypixel.hytale.component.RemoveReason;
 import com.hypixel.hytale.component.Store;
 import com.hypixel.hytale.component.query.Query;
 import com.hypixel.hytale.component.system.RefSystem;
+import com.hypixel.hytale.component.system.tick.EntityTickingSystem;
+import com.hypixel.hytale.protocol.AnimationSlot;
 import com.hypixel.hytale.protocol.PlayerSkin;
 import com.hypixel.hytale.server.core.asset.type.model.config.Model;
 import com.hypixel.hytale.server.core.asset.type.model.config.ModelAsset;
 import com.hypixel.hytale.server.core.cosmetics.CosmeticsModule;
 import com.hypixel.hytale.server.core.entity.UUIDComponent;
+import com.hypixel.hytale.server.core.modules.entity.component.ActiveAnimationComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.PersistentModel;
 import com.hypixel.hytale.server.core.modules.entity.player.PlayerSkinComponent;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.NPCPlugin;
 import com.hypixel.hytale.server.npc.components.NPCComponent;
+import com.hypixel.hytale.server.npc.role.support.StateSupport;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -37,6 +42,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import javax.annotation.Nonnull;
 import net.ofatech.helixcore.application.tribe.PersonLook;
+import net.ofatech.helixcore.application.tribe.SleepPose;
 
 /**
  * Gives the body of a race's person its look, when it spawns and each time it loads. Read from the game's code and
@@ -71,6 +77,45 @@ public final class HytalePeople extends RefSystem<EntityStore> {
     @Override
     public Query<EntityStore> getQuery() {
         return NPCComponent.getComponentType();
+    }
+
+    /** Stands up a creature of ours that woke in a body with no way to wake. */
+    public EntityTickingSystem<EntityStore> waker() {
+        return new EntityTickingSystem<>() {
+            @Nonnull
+            @Override
+            public Query<EntityStore> getQuery() {
+                return Query.and(
+                        mark,
+                        NPCComponent.getComponentType(),
+                        StateSupport.getComponentType(),
+                        ActiveAnimationComponent.getComponentType(),
+                        ModelComponent.getComponentType());
+            }
+
+            @Override
+            public void tick(
+                    float seconds,
+                    int index,
+                    @Nonnull ArchetypeChunk<EntityStore> chunk,
+                    @Nonnull Store<EntityStore> store,
+                    @Nonnull CommandBuffer<EntityStore> commands) {
+                String posed = chunk.getComponent(index, ActiveAnimationComponent.getComponentType())
+                        .getActiveAnimations()[AnimationSlot.Status.ordinal()];
+                if (posed != null
+                        && SleepPose.stuck(
+                                chunk.getComponent(index, StateSupport.getComponentType())
+                                        .getStateName(),
+                                posed,
+                                chunk.getComponent(index, ModelComponent.getComponentType())
+                                        .getModel()
+                                        .getAnimationSetMap()
+                                        .keySet())) {
+                    chunk.getComponent(index, NPCComponent.getComponentType())
+                            .playAnimation(chunk.getReferenceTo(index), AnimationSlot.Status, null, commands);
+                }
+            }
+        };
     }
 
     @Override
