@@ -1633,6 +1633,11 @@ class AdoptedCreatureTest {
                 .isTrue();
         assertThat(api.keeps(townsperson)).as("a townsperson or rival").isTrue();
         assertThat(api.keeps(boar())).as("a wild one").isFalse();
+
+        UUID player = boar();
+        summons.players(player::equals);
+        assertThat(api.keeps(player)).as("a player's body").isTrue();
+        assertThat(api.keeps(boar())).as("still a wild one").isFalse();
     }
 
     @Test

@@ -3132,6 +3132,8 @@ public final class Main extends JavaPlugin {
                 errors);
         getEntityStoreRegistry().registerSystem(people);
         getEntityStoreRegistry().registerSystem(people.waker());
+        summons.players(
+                body -> com.hypixel.hytale.server.core.universe.Universe.get().getPlayer(body) != null);
         summons.wild(
                 adopted,
                 body -> homes.isResident(body)

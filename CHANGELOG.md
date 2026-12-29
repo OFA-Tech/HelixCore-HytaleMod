@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- For cleanup mods, `api.individuals().keeps(body)` also says yes for the body of a player who is online. Not seen in game.
 - A pack or mod can stop new land from raising more camps of a race (`"newLand": false`); it keeps its own tribe. Not seen in game.
 - A race's `home` can name another universe of MultiversalTale, while its "Other universes" setting is on. Not seen in game.
 - Every race but the Trork has a kind of camp of its own, pack and addon races too: an admin founds one with

@@ -1050,7 +1050,11 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
     // Holds no lock of its own across the others: each question takes only what it needs.
     @Override
     public boolean keeps(UUID body) {
-        return answeredFor(body) || findByBody(body).isPresent() || taken.test(body) || unread(body);
+        return answeredFor(body)
+                || findByBody(body).isPresent()
+                || taken.test(body)
+                || players.test(body)
+                || unread(body);
     }
 
     private boolean unread(UUID body) {
@@ -1242,6 +1246,12 @@ public final class SummonService implements SummonsApi, IndividualsApi, Settlers
 
     private volatile WildCreatures wild;
     private volatile Predicate<UUID> taken = body -> false;
+    private volatile Predicate<UUID> players = body -> false;
+
+    /** Which bodies are a player's; a cleanup is told to leave them. */
+    public void players(Predicate<UUID> players) {
+        this.players = Guard.notNull(players, "players");
+    }
     // Bodies being adopted right now, so that two calls do not make two records of one.
     private final Set<UUID> adopting = new HashSet<>();
     // Of those, the ones that died before their record was there to hear of it.

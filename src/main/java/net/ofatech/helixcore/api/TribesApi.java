@@ -165,7 +165,7 @@ public interface TribesApi {
 
     /**
      * Asks for a camp on land of any age, with the refusals an admin's own command gets. The land is judged by the
-     * game's own trees.
+     * game's own trees. If the spot will not do, the nearest one within 64 blocks that will is taken.
      *
      * @param answer told on the world's thread how it went
      * @return false if the kind is not registered, or the world's last request is still being looked at
