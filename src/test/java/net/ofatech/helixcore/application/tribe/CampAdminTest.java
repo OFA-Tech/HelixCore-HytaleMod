@@ -405,4 +405,34 @@ class CampAdminTest {
         rules = rules.withHutLimit(2);
         assertThat(builder.plan(camp, HUT, Set.of())).isPresent();
     }
+
+    @Test
+    void removingTheOnlyTribeOfARaceIsRememberedAndRemovingOneOfTwoIsNot() {
+        var file = new java.util.HashMap<String, Long>();
+        LostTribes lost = new LostTribes(new net.ofatech.helixcore.domain.ports.LostStore() {
+            @Override
+            public java.util.Optional<java.util.Map<String, Long>> load() {
+                return java.util.Optional.of(file);
+            }
+
+            @Override
+            public boolean save(java.util.Map<String, Long> saved) {
+                file.putAll(saved);
+                return true;
+            }
+        });
+        admin.remember(lost);
+        var spot = new net.ofatech.controlcore.domain.model.block.BlockSpot("default", 0, 70, 0);
+        Camp first = Camp.founded(java.util.UUID.randomUUID(), "trork", "trork", spot);
+        Camp second = Camp.founded(java.util.UUID.randomUUID(), "trork", "trork", spot);
+        store.save(first);
+        store.save(second);
+
+        admin.remove(first);
+        assertThat(file).isEmpty();
+        admin.remove(second);
+        assertThat(file).containsEntry("trork", -1L);
+        admin.dieOut(second);
+        assertThat(file).containsEntry("trork", 0L);
+    }
 }

@@ -43,6 +43,7 @@ public final class OwedTribes {
     private final Founder founder;
     private final RandomGenerator random;
     private final Consumer<String> log;
+    private final LostTribes lost;
     private final Map<String, Duration> waited = new HashMap<>();
     // Which race of a world was looked for last, so that one with no fitting land does not hold the others up.
     private final Map<String, String> last = new HashMap<>();
@@ -57,7 +58,8 @@ public final class OwedTribes {
             Function<String, List<BlockSpot>> players,
             Founder founder,
             RandomGenerator random,
-            Consumer<String> log) {
+            Consumer<String> log,
+            LostTribes lost) {
         this.kinds = kinds;
         this.camps = camps;
         this.rules = rules;
@@ -67,6 +69,7 @@ public final class OwedTribes {
         this.founder = founder;
         this.random = random;
         this.log = log;
+        this.lost = lost;
     }
 
     /** Call on the world's thread, once each tick. */
@@ -86,7 +89,7 @@ public final class OwedTribes {
         }
         Set<String> settled = camps.load().stream().map(Camp::race).collect(Collectors.toSet());
         List<CampKinds.Tribe> owed = kinds.tribes().stream()
-                .filter(tribe -> !settled.contains(tribe.race()))
+                .filter(tribe -> !settled.contains(tribe.race()) && !lost.waits(tribe.race()))
                 // A people of the game has its village for a tribe; none is founded for it in the normal worlds.
                 .filter(tribe -> !(villages.getAsBoolean()
                         && tribe.kind().equals(CampKinds.TRORK)

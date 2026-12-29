@@ -15,6 +15,13 @@ public final class CampAdmin {
     private final Lumber lumber;
     private final Builder builder;
 
+    private LostTribes lost;
+
+    /** Remembers the races that lose their only tribe. */
+    public void remember(LostTribes lost) {
+        this.lost = lost;
+    }
+
     public CampAdmin(CampStore camps, Settlers settlers, Lumber lumber, Builder builder) {
         this.camps = camps;
         this.settlers = settlers;
@@ -36,7 +43,31 @@ public final class CampAdmin {
 
     /** Marks it, so that a crash finishes the removal at the next start; {@link #clearUp} does the rest. */
     public Optional<Camp> remove(Camp camp) {
+        Optional<Camp> marked = mark(camp);
+        if (marked.isPresent() && lost != null && only(camp)) {
+            lost.removed(camp.race());
+        }
+        return marked;
+    }
+
+    /** {@link #remove} for a camp whose last members died. */
+    Optional<Camp> dieOut(Camp camp) {
+        Optional<Camp> marked = mark(camp);
+        if (marked.isPresent() && lost != null) {
+            lost.diedOut(camp.race());
+        }
+        return marked;
+    }
+
+    private Optional<Camp> mark(Camp camp) {
         return camp.village() ? Optional.empty() : saved(camp.in(Camp.State.REMOVING));
+    }
+
+    private boolean only(Camp camp) {
+        return camps.load().stream()
+                .noneMatch(other -> !other.id().equals(camp.id())
+                        && other.race().equals(camp.race())
+                        && other.state() != Camp.State.REMOVING);
     }
 
     /**

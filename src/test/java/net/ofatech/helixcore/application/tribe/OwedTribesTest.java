@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.UUID;
@@ -15,6 +16,7 @@ import net.ofatech.helixcore.domain.model.genetics.Race;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.TribeRules;
 import net.ofatech.helixcore.domain.ports.CampStore;
+import net.ofatech.helixcore.domain.ports.LostStore;
 import org.junit.jupiter.api.Test;
 
 class OwedTribesTest {
@@ -32,6 +34,8 @@ class OwedTribesTest {
     private List<BlockSpot> players = List.of(new BlockSpot("default", 1000, 70, -1000));
 
     private final CampKinds kinds = new CampKinds();
+    // Null stands for a file that cannot be read.
+    private Map<String, Long> filed = Map.of();
 
     {
         kinds.peoples(id -> races.stream().filter(race -> race.id().equals(id)).findFirst(), () -> races, () -> true);
@@ -75,7 +79,19 @@ class OwedTribesTest {
                 return looked.add(world + " " + kind);
             },
             new SplittableRandom(1),
-            log::add);
+            log::add,
+            new LostTribes(new LostStore() {
+                @Override
+                public Optional<Map<String, Long>> load() {
+                    return Optional.ofNullable(filed);
+                }
+
+                @Override
+                public boolean save(Map<String, Long> lost) {
+                    filed = lost;
+                    return true;
+                }
+            }));
 
     private void pass(String world) {
         owed.tick(world, OwedTribes.EVERY);
@@ -171,6 +187,51 @@ class OwedTribesTest {
         players = List.of();
         pass("default");
 
+        assertThat(looked).isEmpty();
+    }
+
+    @Test
+    void aTribeThatDiedOutReturnsAfterSevenGameDaysAndARemovedOneNever() {
+        camp(CampKinds.TRORK, CampKinds.TRORK);
+        var file = new java.util.HashMap<String, Long>();
+        LostStore store = new LostStore() {
+            @Override
+            public Optional<Map<String, Long>> load() {
+                return Optional.of(file);
+            }
+
+            @Override
+            public boolean save(Map<String, Long> lost) {
+                file.clear();
+                file.putAll(lost);
+                return true;
+            }
+        };
+        LostTribes lost = new LostTribes(store);
+        lost.today(10);
+        lost.diedOut("mymod:kobold");
+        lost.removed("mymod:elf");
+
+        lost.today(16);
+        assertThat(lost.waits("mymod:kobold")).isTrue();
+        lost.today(17);
+        assertThat(lost.waits("mymod:kobold")).isFalse();
+        assertThat(lost.waits("mymod:elf")).isTrue();
+        // What was filed holds after a restart.
+        LostTribes again = new LostTribes(store);
+        // Until the day is known, nothing that died out returns.
+        assertThat(again.waits("mymod:kobold")).isTrue();
+        again.today(12);
+        assertThat(again.waits("mymod:kobold")).isTrue();
+        assertThat(again.waits("mymod:elf")).isTrue();
+        assertThat(again.waits("mymod:gnome")).isFalse();
+    }
+
+    @Test
+    void nothingIsFoundedForARaceThatWaitsOrWhileTheFileCannotBeRead() {
+        camp(CampKinds.TRORK, CampKinds.TRORK);
+        filed = Map.of("mymod:kobold", -1L);
+        pass("default");
         assertThat(looked).isEmpty();
     }
 }

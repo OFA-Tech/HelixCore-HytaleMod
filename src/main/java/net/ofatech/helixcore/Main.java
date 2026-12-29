@@ -404,6 +404,13 @@ public final class Main extends JavaPlugin {
         };
         founding.peoples(
                 (tribe, world) -> nativePlaces.isNative(tribe.home(), world), rules::peoplesPerWorld, HytaleLand::seed);
+        var lostTribes = new net.ofatech.helixcore.application.tribe.LostTribes(
+                new net.ofatech.helixcore.infrastructure.persistence.JsonLostStore(
+                        saves.file(
+                                "helixcore",
+                                getDataDirectory().resolve("tribes-lost.json"),
+                                net.ofatech.helixcore.infrastructure.persistence.JsonLostStore.FORMAT),
+                        errors));
         var owedTribes = new net.ofatech.helixcore.application.tribe.OwedTribes(
                 kinds,
                 camps,
@@ -416,8 +423,10 @@ public final class Main extends JavaPlugin {
                         .toList(),
                 founding::owe,
                 new java.util.SplittableRandom(),
-                line -> getLogger().at(Level.INFO).log(line));
+                line -> getLogger().at(Level.INFO).log(line),
+                lostTribes);
         CampAdmin campAdmin = new CampAdmin(camps, summons, lumber, builder);
+        campAdmin.remember(lostTribes);
         CampDriver driver = new CampDriver(
                 camps,
                 summons,
@@ -466,6 +475,7 @@ public final class Main extends JavaPlugin {
                                     () -> HytaleCamps.pvp(world),
                                     () -> HytaleCamps.players(world));
                             surveyor.tick(world);
+                            HytaleFacts.mainDay(lostTribes::today);
                             owedTribes.tick(world, elapsed);
                             founding.attempt(world);
                         },

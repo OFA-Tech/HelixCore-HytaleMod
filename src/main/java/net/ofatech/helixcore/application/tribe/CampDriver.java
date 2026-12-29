@@ -309,7 +309,7 @@ public final class CampDriver {
             if (alive.isEmpty() && !camp.members().isEmpty()) {
                 // The members stay listed, so that clearing up deletes their records before the camp.
                 if (camp.state() != Camp.State.REMOVING) {
-                    camp = admin.remove(camp).orElse(null);
+                    camp = admin.dieOut(camp).orElse(null);
                     if (camp == null) {
                         return;
                     }

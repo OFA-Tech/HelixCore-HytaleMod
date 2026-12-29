@@ -274,11 +274,12 @@ class CampDriverTest {
     private final Map<String, List<Piece>> prefabs = new HashMap<>();
     private final CampLooks looks = new CampLooks(
             role -> true, prefab -> Optional.ofNullable(prefabs.get(prefab)), () -> design, (message, error) -> {});
+    private final CampAdmin admin = new CampAdmin(store, settlers, lumber, builder);
     private final CampDriver driver = new CampDriver(
             store,
             settlers,
             new CampLife(store, kinds, lumber, () -> rules),
-            new CampAdmin(store, settlers, lumber, builder),
+            admin,
             lumber,
             builder,
             woods,
@@ -645,6 +646,31 @@ class CampDriverTest {
         assertThat(files).isEmpty();
         assertThat(records).isEmpty();
         assertThat(embodied).isEmpty();
+    }
+
+    @Test
+    void aCampWhoseMembersDieIsRememberedAsDiedOutNotAsRemoved() {
+        var filed = new java.util.HashMap<String, Long>();
+        LostTribes lost = new LostTribes(new net.ofatech.helixcore.domain.ports.LostStore() {
+            @Override
+            public java.util.Optional<java.util.Map<String, Long>> load() {
+                return java.util.Optional.of(filed);
+            }
+
+            @Override
+            public boolean save(java.util.Map<String, Long> saved) {
+                filed.putAll(saved);
+                return true;
+            }
+        });
+        lost.today(5);
+        admin.remember(lost);
+        files.put(camp.id(), camp);
+        died.addAll(List.of(CHIEF, SECOND));
+
+        tick();
+
+        assertThat(filed).containsEntry(camp.race(), 5L);
     }
 
     @Test
