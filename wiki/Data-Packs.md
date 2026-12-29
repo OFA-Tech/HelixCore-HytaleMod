@@ -254,7 +254,8 @@ name another universe, and then means any place inside it. The world must also b
 false` gives the race no people.
 If that tribe dies out, it is founded again after 7 game days; one an admin removed stays removed. New land raises
 more camps of the peoples native to a world, at most 4 peoples per world with the Trork among them (server setting
-"Peoples per world", 0 for all).
+"Peoples per world", 0 for all). `"newLand": false` leaves a race with only the one tribe of its own: new land raises
+no more of it, not through a mod's own kind for that race either. It says nothing about the Trork.
 
 ```json
 {"campRaces": [{"id": "mypack:kobold", "home": ["mt:mars"]}]}

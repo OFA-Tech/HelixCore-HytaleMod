@@ -254,7 +254,7 @@ public final class CampKinds {
             if (tribe.race().equals(TRORK)) {
                 continue;
             }
-            if (here.test(tribe)) {
+            if (here.test(tribe) && raisesMore(tribe.race())) {
                 peoples.put(tribe.race(), new ArrayList<>(List.of(tribe.kind())));
             } else {
                 away.add(tribe.race());
@@ -265,7 +265,7 @@ public final class CampKinds {
             String people = race(kind);
             if (people.equals(TRORK)) {
                 raised.add(kind);
-            } else if (!away.contains(people)) {
+            } else if (!away.contains(people) && raisesMore(people)) {
                 List<String> own = peoples.computeIfAbsent(people, key -> new ArrayList<>());
                 if (!own.contains(kind)) {
                     own.add(kind);
@@ -279,6 +279,11 @@ public final class CampKinds {
                 .limit(most == 0 ? Long.MAX_VALUE : most - 1)
                 .forEach(entry -> raised.addAll(entry.getValue()));
         return raised;
+    }
+
+    private boolean raisesMore(String race) {
+        Say say = says.get(race);
+        return say == null || say.people.newLand();
     }
 
     /** A camp of a kind that is not here lies dormant. */

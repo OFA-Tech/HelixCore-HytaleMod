@@ -1881,9 +1881,10 @@ public final class JsonPacks implements PacksApi {
         }
         boolean counterpart = !o.has("counterpart") || o.get("counterpart").getAsBoolean();
         String villages = text(o, "villages", "");
+        boolean newLand = !o.has("newLand") || o.get("newLand").getAsBoolean();
         api.tribes().registerLook(id, text(o, "body", null), text(o, "hut", null), from);
-        if (!home.isEmpty() || !counterpart || !villages.isEmpty()) {
-            api.tribes().registerPeople(id, new People(counterpart, home, villages));
+        if (o.has("home") || o.has("counterpart") || o.has("villages") || o.has("newLand")) {
+            api.tribes().registerPeople(id, new People(counterpart, home, villages, newLand));
         }
         if (o.has("learningSpeed")) {
             api.tribes().registerHuts(id, number(o, "learningSpeed"), huts, from);

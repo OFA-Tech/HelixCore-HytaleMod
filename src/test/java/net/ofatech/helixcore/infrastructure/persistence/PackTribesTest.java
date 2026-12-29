@@ -166,6 +166,21 @@ class PackTribesTest {
     }
 
     @Test
+    void aPackSaysWhetherNewLandRaisesMoreOfARace() {
+        Race kobold = new Race("mypack:kobold", "Kobold", Map.of());
+        kinds.peoples(id -> Optional.of(kobold), () -> List.of(kobold), () -> true);
+
+        packs.load("few.json", "{\"campRaces\": [{\"id\": \"mypack:kobold\", \"newLand\": false}]}");
+        assertThat(kinds.onNewLand(tribe -> true, 0, 7, "default")).containsExactly(CampKinds.TRORK);
+
+        packs.load(
+                "more.json",
+                "{\"campRaces\": [{\"id\": \"mypack:kobold\", \"newLand\": true, \"counterpart\": true}]}");
+        assertThat(kinds.onNewLand(tribe -> true, 0, 7, "default"))
+                .containsExactly(CampKinds.TRORK, "people:mypack:kobold");
+    }
+
+    @Test
     void aWrongEntryIsNamedByFileAndPlaceAndTheOthersStillLoad() {
         List<String> problems = load(
                 kind("mypack:a", DIGGER.replace("\"PLANT\"", "\"FLY\"") + "," + BOSS),

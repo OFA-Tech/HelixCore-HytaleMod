@@ -60,12 +60,18 @@ public interface TribesApi {
      * @param home the worlds and places it is native to; none for the normal worlds
      * @param villages what the ids of the game's spawn markers for its villages start with, such as {@code Goblin_};
      *     empty for a people the game has no villages of
+     * @param newLand whether new land raises more camps of the race, the ones of a mod's own kind too; without it the
+     *     race has only the one tribe of its own. It says nothing about the Trork.
      */
-    record People(boolean counterpart, List<String> home, String villages) {
+    record People(boolean counterpart, List<String> home, String villages, boolean newLand) {
 
         public People {
             home = List.copyOf(home);
             java.util.Objects.requireNonNull(villages, "villages");
+        }
+
+        public People(boolean counterpart, List<String> home, String villages) {
+            this(counterpart, home, villages, true);
         }
 
         public People(boolean counterpart, List<String> home) {

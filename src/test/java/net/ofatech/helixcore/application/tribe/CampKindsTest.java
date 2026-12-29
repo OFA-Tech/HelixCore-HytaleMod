@@ -124,6 +124,23 @@ class CampKindsTest {
     }
 
     @Test
+    void aRaceWithoutNewLandKeepsItsOwnTribeAndGetsNoMore() {
+        kinds.register("mymod:kobold-guard", Ranks.standard(), List.of(), "mymod:kobold");
+        kinds.newLand("mymod:kobold-guard", true);
+        kinds.registerPeople("mymod:kobold", new People(true, List.of(), "", false));
+
+        assertThat(kinds.onNewLand(tribe -> true, 0, 7, "default"))
+                .containsExactly(CampKinds.TRORK, "people:helixcore:human");
+        assertThat(kinds.tribes()).anyMatch(tribe -> tribe.race().equals("mymod:kobold"));
+
+        kinds.registerPeople("mymod:kobold", new People(false, List.of(), "", false));
+        assertThat(kinds.onNewLand(tribe -> true, 0, 7, "default")).doesNotContain("mymod:kobold-guard");
+
+        kinds.registerPeople("mymod:kobold", new People(true, List.of(), "", true));
+        assertThat(kinds.onNewLand(tribe -> true, 0, 7, "default")).contains("mymod:kobold-guard");
+    }
+
+    @Test
     void theGeneratedIdsAreHelixCoresOwn() {
         assertThatThrownBy(() -> kinds.register(PEOPLE, Ranks.standard(), List.of()))
                 .isInstanceOf(IllegalArgumentException.class);
