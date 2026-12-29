@@ -34,17 +34,36 @@ final class MultiversalTalePlaceLink {
                             at = parents.get(at)) {
                         chain.add(at);
                     }
+                    for (String universe : universes(api, chain)) {
+                        if (!chain.contains(universe)) {
+                            chain.add(universe);
+                        }
+                    }
                     return chain;
                 });
             }
 
             @Override
             public boolean knows(String name) {
-                return !ask(api -> api.worlds().bodies().stream()
-                                .map(SkyBody::id)
-                                .filter(name::equals)
-                                .toList())
+                return !ask(api -> {
+                            List<String> ids = api.worlds().bodies().stream()
+                                    .map(SkyBody::id)
+                                    .toList();
+                            return ids.contains(name) || universes(api, ids).contains(name) ? List.of(name) : List.of();
+                        })
                         .isEmpty();
+            }
+
+            // A universe is no body of the sky: it is asked of each place. An older MultiversalTale has none.
+            private List<String> universes(MultiversalTaleApi api, List<String> places) {
+                try {
+                    return places.stream()
+                            .flatMap(place -> api.places().universeOf(place).stream())
+                            .distinct()
+                            .toList();
+                } catch (LinkageError e) {
+                    return List.of();
+                }
             }
 
             private List<String> ask(java.util.function.Function<MultiversalTaleApi, List<String>> question) {

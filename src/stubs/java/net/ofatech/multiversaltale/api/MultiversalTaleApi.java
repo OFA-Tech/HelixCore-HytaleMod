@@ -9,6 +9,8 @@ public interface MultiversalTaleApi {
         return MultiversalTaleApiProvider.find();
     }
 
+    PlacesApi places();
+
     SkyApi sky();
 
     WorldsApi worlds();

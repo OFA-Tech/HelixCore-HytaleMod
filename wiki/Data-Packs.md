@@ -249,7 +249,8 @@ stands where the new one would go. No huts are listed by default, and the built-
 Every race but the Trork gets one tribe of its own, founded on loaded land near a player, outside the camp limit.
 The Trork have their village; with villages off they get a camp. `home` names where that tribe belongs: a world's
 name, or with MultiversalTale a place such as a moon, a planet, a star system or a galaxy. With no `home`, or none
-this server has, it is the normal worlds. The world must also be one of the worlds with tribes. `"counterpart":
+this server has, it is the normal worlds. With MultiversalTale's "Other universes" setting on, `home` may also
+name another universe, and then means any place inside it. The world must also be one of the worlds with tribes. `"counterpart":
 false` gives the race no people.
 
 ```json

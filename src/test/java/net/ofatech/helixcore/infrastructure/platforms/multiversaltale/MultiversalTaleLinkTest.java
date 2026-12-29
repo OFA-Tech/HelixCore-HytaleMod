@@ -139,6 +139,57 @@ class MultiversalTaleLinkTest {
     }
 
     @Test
+    void aPlaceOfAnotherUniverseIsAlsoInThatUniverse() {
+        places(
+                (name, args) -> args[0].equals("mt:other_mars")
+                        ? java.util.Optional.of("mt:other")
+                        : java.util.Optional.empty(),
+                native_ -> {
+                    assertThat(native_.of("red")).containsExactly("mt:other_mars", "mt:other");
+                    assertThat(native_.knows("mt:other")).isTrue();
+                    assertThat(native_.knows("mt:none")).isFalse();
+                });
+    }
+
+    @Test
+    void anOlderMultiversalTaleWithoutUniversesStillSaysWhereWorldsAre() {
+        places(
+                (name, args) -> {
+                    throw new NoSuchMethodError("universeOf");
+                },
+                native_ -> {
+                    assertThat(native_.of("red")).containsExactly("mt:other_mars");
+                    assertThat(native_.knows("mt:other_mars")).isTrue();
+                });
+    }
+
+    private void places(
+            java.util.function.BiFunction<String, Object[], Object> universes,
+            Consumer<net.ofatech.helixcore.application.tribe.NativePlaces> check) {
+        var body =
+                new net.ofatech.multiversaltale.domain.model.sky.SkyBody("mt:other_mars", java.util.Optional.empty());
+        var at =
+                new net.ofatech.multiversaltale.domain.model.place.WorldDetails(java.util.Optional.of("mt:other_mars"));
+        var worlds = fake(
+                net.ofatech.multiversaltale.api.WorldsApi.class,
+                (name, args) -> name.equals("at") ? at : java.util.List.of(body));
+        var places = fake(net.ofatech.multiversaltale.api.PlacesApi.class, universes);
+        var mod = fake(
+                net.ofatech.multiversaltale.api.MultiversalTaleApi.class,
+                (name, args) -> name.equals("places") ? places : worlds);
+        var link = new java.util.ArrayList<net.ofatech.helixcore.application.tribe.NativePlaces>();
+        MultiversalTalePlaceLink.start(context, link::add, () -> {}, e -> {
+            throw new AssertionError(e);
+        });
+        net.ofatech.multiversaltale.api.MultiversalTaleApiProvider.register(mod);
+        try {
+            check.accept(link.get(0));
+        } finally {
+            net.ofatech.multiversaltale.api.MultiversalTaleApiProvider.unregister(mod);
+        }
+    }
+
+    @Test
     void theDangerRatingsAnswerInMultiversalTalesOwnTypes() {
         int[] older = {0};
 

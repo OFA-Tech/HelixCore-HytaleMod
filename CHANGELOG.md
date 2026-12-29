@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A race's `home` can name another universe of MultiversalTale, while its "Other universes" setting is on. Not seen in game.
 - Every race but the Trork has a kind of camp of its own, pack and addon races too: an admin founds one with
   `/hx-tribe-found --kind=people:<race id>`. The server setting "Race peoples" switches them off. A race's tribe takes ground with one-block steps and needs no trees, and both it and `/hx-tribe-found` look up to 64 blocks around for ground that will do (not seen in game). Every race also
   gets one tribe of its own on loaded land near a player, in its native world, outside the camp limit, also on land
