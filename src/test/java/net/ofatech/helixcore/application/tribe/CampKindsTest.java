@@ -88,9 +88,9 @@ class CampKindsTest {
         kinds.registerPeople("mymod:kobold", new People(true, List.of("mt:mars")));
         assertThat(kinds.tribes())
                 .containsExactly(
-                        new CampKinds.Tribe("helixcore:human", "people:helixcore:human", List.of()),
-                        new CampKinds.Tribe("mymod:kobold", PEOPLE, List.of("mt:mars")),
-                        new CampKinds.Tribe(CampKinds.TRORK, CampKinds.TRORK, List.of()));
+                        new CampKinds.Tribe("helixcore:human", "people:helixcore:human", List.of(), ""),
+                        new CampKinds.Tribe("mymod:kobold", PEOPLE, List.of("mt:mars"), ""),
+                        new CampKinds.Tribe(CampKinds.TRORK, CampKinds.TRORK, List.of(), "Trork_"));
 
         kinds.register("mymod:kobold-camp", Ranks.standard(), List.of(), "mymod:kobold");
         kinds.registerPeople("helixcore:human", new People(false));

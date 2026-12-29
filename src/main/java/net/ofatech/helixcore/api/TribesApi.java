@@ -57,11 +57,19 @@ public interface TribesApi {
      * What a mod says of the kind of camp made from a race.
      *
      * @param counterpart whether the race has one
+     * @param home the worlds and places it is native to; none for the normal worlds
+     * @param villages what the ids of the game's spawn markers for its villages start with, such as {@code Goblin_};
+     *     empty for a people the game has no villages of
      */
-    record People(boolean counterpart, List<String> home) {
+    record People(boolean counterpart, List<String> home, String villages) {
 
         public People {
             home = List.copyOf(home);
+            java.util.Objects.requireNonNull(villages, "villages");
+        }
+
+        public People(boolean counterpart, List<String> home) {
+            this(counterpart, home, "");
         }
 
         public People(boolean counterpart) {

@@ -67,7 +67,26 @@ public final class CampKinds {
     }
 
     /** A race that has a kind of camp, and so is owed a tribe in its native place. */
-    public record Tribe(String race, String kind, List<String> home) {}
+    public record Tribe(String race, String kind, List<String> home, String villages) {
+
+        /**
+         * Whether a camp of this people is founded in a world. A people the game has villages of gets none in the normal
+         * worlds while those are recorded; the Trork have both.
+         */
+        public boolean foundsIn(NativePlaces places, String world, boolean recorded) {
+            boolean covered =
+                    recorded && !kind.equals(TRORK) && !villages.isEmpty() && places.isNative(List.of(), world);
+            return !covered && places.isNative(home, world);
+        }
+    }
+
+    /** The race whose village a spawn marker of the game belongs to; the longest start that fits wins. */
+    public Optional<String> villageRace(String marker) {
+        return tribes().stream()
+                .filter(tribe -> !tribe.villages().isEmpty() && marker.startsWith(tribe.villages()))
+                .max(Comparator.comparingInt(tribe -> tribe.villages().length()))
+                .map(Tribe::race);
+    }
 
     /** Where the races are read from, set once genetics exists. */
     public void peoples(Function<String, Optional<Race>> race, Supplier<List<Race>> races, BooleanSupplier on) {
@@ -108,7 +127,7 @@ public final class CampKinds {
         Say say = says.get(raceId.equals(TRORK) ? Race.TRORK.id() : raceId);
         List<String> home = say == null ? List.of() : say.people.home();
         if (raceId.equals(TRORK)) {
-            return Optional.of(new Tribe(raceId, TRORK, home));
+            return Optional.of(new Tribe(raceId, TRORK, home, "Trork_"));
         }
         String own = kinds.entrySet().stream()
                 .filter(entry -> entry.getValue().race.equals(raceId))
@@ -116,7 +135,8 @@ public final class CampKinds {
                 .sorted()
                 .findFirst()
                 .orElse(PEOPLE + raceId);
-        return has(own) ? Optional.of(new Tribe(raceId, own, home)) : Optional.empty();
+        String villages = say == null ? "" : say.people.villages();
+        return has(own) ? Optional.of(new Tribe(raceId, own, home, villages)) : Optional.empty();
     }
 
     /** The race of a generated kind; empty for any other. */

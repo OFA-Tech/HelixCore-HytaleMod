@@ -403,7 +403,9 @@ public final class Main extends JavaPlugin {
             }
         };
         founding.peoples(
-                (tribe, world) -> nativePlaces.isNative(tribe.home(), world), rules::peoplesPerWorld, HytaleLand::seed);
+                (tribe, world) -> tribe.foundsIn(nativePlaces, world, rules.villages()),
+                rules::peoplesPerWorld,
+                HytaleLand::seed);
         var lostTribes = new net.ofatech.helixcore.application.tribe.LostTribes(
                 new net.ofatech.helixcore.infrastructure.persistence.JsonLostStore(
                         saves.file(
@@ -441,7 +443,8 @@ public final class Main extends JavaPlugin {
                 rules,
                 errors);
         getEntityStoreRegistry().registerSystem(HytaleCamps.struck(driver::struck, errors));
-        var villages = new net.ofatech.helixcore.application.tribe.Villages(camps, rules, rules::villages);
+        var villages =
+                new net.ofatech.helixcore.application.tribe.Villages(camps, rules, rules::villages, kinds::villageRace);
         getEntityStoreRegistry().registerSystem(HytaleCamps.markers(villages::marker, errors));
         var campWar = new net.ofatech.helixcore.application.tribe.CampWar(
                 camps, kinds, summons, groupsAtStop::atWarWith, rules::warriorsFight, rules, mods, driver::attackers);

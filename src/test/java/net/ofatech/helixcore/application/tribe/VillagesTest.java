@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
+import net.ofatech.helixcore.api.TribesApi;
+import net.ofatech.helixcore.domain.model.genetics.Race;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TreeKind;
@@ -41,7 +43,32 @@ class VillagesTest {
             return saved.removeIf(camp -> camp.id().equals(id));
         }
     };
-    private final Villages villages = new Villages(store, TribeRules::standard, () -> on);
+    private final Villages villages = new Villages(store, TribeRules::standard, () -> on, kinds()::villageRace);
+
+    private static final Race GOBLIN = new Race("mymod:goblin", "Goblin", java.util.Map.of());
+
+    private static CampKinds kinds() {
+        CampKinds kinds = new CampKinds();
+        kinds.peoples(id -> java.util.Optional.of(GOBLIN), () -> List.of(GOBLIN), () -> true);
+        kinds.registerPeople(GOBLIN.id(), new TribesApi.People(true, List.of(), "Goblin_"));
+        return kinds;
+    }
+
+    @Test
+    void aRaceThatNamesItsVillagesHasThemRecordedApartFromTheTrorks() {
+        marker("Trork_Warrior", 0, 0);
+        marker("Goblin_Miner", 10, 0);
+        marker("Trork_Hunter", 0, 10);
+        marker("Feran_Longtooth", 5, 5);
+        assertThat(saved).isEmpty();
+        marker("Goblin_Thief", 20, 0);
+        marker("Goblin_Lobber", 10, 10);
+
+        assertThat(saved).singleElement().satisfies(village -> {
+            assertThat(village.kind()).isEqualTo(Camp.VILLAGE);
+            assertThat(village.race()).isEqualTo(GOBLIN.id());
+        });
+    }
 
     private void marker(String id, int x, int z) {
         villages.marker(id, new BlockSpot("default", x, 70, z));

@@ -156,7 +156,10 @@ class PackTribesTest {
 
         packs.load("home.json", "{\"campRaces\": [{\"id\": \"mypack:kobold\", \"home\": [\"mt:mars\"]}]}");
         assertThat(kinds.tribes())
-                .contains(new CampKinds.Tribe("mypack:kobold", "people:mypack:kobold", List.of("mt:mars")));
+                .contains(new CampKinds.Tribe("mypack:kobold", "people:mypack:kobold", List.of("mt:mars"), ""));
+
+        packs.load("own.json", "{\"campRaces\": [{\"id\": \"mypack:kobold\", \"villages\": \"Kobold_\"}]}");
+        assertThat(kinds.villageRace("Kobold_Miner")).contains("mypack:kobold");
 
         packs.load("none.json", "{\"campRaces\": [{\"id\": \"mypack:kobold\", \"counterpart\": false}]}");
         assertThat(kinds.tribes()).noneMatch(tribe -> tribe.race().equals("mypack:kobold"));

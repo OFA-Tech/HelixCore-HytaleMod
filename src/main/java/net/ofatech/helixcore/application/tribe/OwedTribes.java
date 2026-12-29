@@ -11,7 +11,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
-import java.util.stream.Collectors;
 import net.ofatech.controlcore.domain.model.block.BlockSpot;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.FoundingAnswer;
@@ -87,14 +86,14 @@ public final class OwedTribes {
         if (near.isEmpty()) {
             return;
         }
-        Set<String> settled = camps.load().stream().map(Camp::race).collect(Collectors.toSet());
+        List<Camp> filed = camps.load();
         List<CampKinds.Tribe> owed = kinds.tribes().stream()
-                .filter(tribe -> !settled.contains(tribe.race()) && !lost.waits(tribe.race()))
+                .filter(tribe -> !settled(filed, tribe) && !lost.waits(tribe.race()))
                 // A people of the game has its village for a tribe; none is founded for it in the normal worlds.
                 .filter(tribe -> !(villages.getAsBoolean()
                         && tribe.kind().equals(CampKinds.TRORK)
                         && tribe.home().isEmpty()))
-                .filter(tribe -> isNative(tribe, world))
+                .filter(tribe -> isNative(tribe, world) && tribe.foundsIn(places, world, villages.getAsBoolean()))
                 .toList();
         if (owed.isEmpty()) {
             return;
@@ -124,6 +123,14 @@ public final class OwedTribes {
                 answer -> {})) {
             last.put(world, next.race());
         }
+    }
+
+    // A village the game put outside a people's native place does not settle it there.
+    private boolean settled(List<Camp> filed, CampKinds.Tribe tribe) {
+        return filed.stream()
+                .anyMatch(camp -> camp.race().equals(tribe.race())
+                        && (!camp.village()
+                                || places.isNative(tribe.home(), camp.centre().world())));
     }
 
     private boolean isNative(CampKinds.Tribe tribe, String world) {

@@ -134,6 +134,29 @@ class OwedTribesTest {
     }
 
     @Test
+    void aPeopleWithVillagesIsFoundedOnlyAwayFromTheNormalWorlds() {
+        camp(CampKinds.TRORK, CampKinds.TRORK);
+        villages = true;
+        kinds.registerPeople("mymod:kobold", new People(true, List.of(), "Goblin_"));
+
+        pass("default");
+        assertThat(looked).isEmpty();
+        villages = false;
+        pass("default");
+        assertThat(looked).containsExactly("default people:mymod:kobold");
+
+        villages = true;
+        kinds.registerPeople("mymod:kobold", new People(true, List.of("mt:mars"), "Goblin_"));
+        names.add("mt:mars");
+        rules = rules.withWorlds(Set.of("default", "dust"));
+        at.put("dust", List.of("mt:mars"));
+        // A village in a normal world is not the tribe of a people at home on Mars.
+        camp(Camp.VILLAGE, "mymod:kobold");
+        pass("dust");
+        assertThat(looked).containsExactly("default people:mymod:kobold", "dust people:mymod:kobold");
+    }
+
+    @Test
     void aHomeOtherThanTheNormalWorldsWaitsForItsOwnWorld() {
         camp(CampKinds.TRORK, CampKinds.TRORK);
         kinds.registerPeople("mymod:kobold", new People(true, List.of("mt:mars")));
