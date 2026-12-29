@@ -53,6 +53,8 @@ public final class CampLooks {
     /** The trait that says how fast a race with no speed of its own learns. */
     public static final String LEARNING_TRAIT = "helixcore:training-gain";
 
+    private static final String HEALTH_TRAIT = "helixcore:max-health";
+
     private record Learning(OptionalDouble speed, List<HutDesign> designs, String from) {}
 
     private final Map<String, Look> looks = new ConcurrentHashMap<>();
@@ -61,6 +63,7 @@ public final class CampLooks {
     private final Set<String> noBody = ConcurrentHashMap.newKeySet();
     private final Set<String> noHut = ConcurrentHashMap.newKeySet();
     private volatile ToDoubleFunction<String> aptitude = race -> 1;
+    private volatile java.util.function.ToDoubleFunction<String> health = race -> 0;
     private volatile Predicate<String> people = race -> false;
     // Misses too: camps ask on every turn and on every block placed.
     private final Map<String, Optional<List<Piece>>> designs = new ConcurrentHashMap<>();
@@ -243,12 +246,24 @@ public final class CampLooks {
      */
     public void aptitudes(
             Function<String, RaceGifts> gifts, Function<List<Contribution>, Map<String, Double>> combined) {
-        aptitude = race -> {
-            RaceGifts sure = gifts.apply(race);
-            double total = combined.apply(sure.gives()).getOrDefault(LEARNING_TRAIT, 1.0);
-            return total
-                    * sure.scales().getOrDefault(LEARNING_TRAIT, sure.scales().getOrDefault("*", 1.0));
-        };
+        aptitude = race -> sure(gifts, combined, race, LEARNING_TRAIT, 1);
+        health = race -> sure(gifts, combined, race, HEALTH_TRAIT, 0);
+    }
+
+    private static double sure(
+            Function<String, RaceGifts> gifts,
+            Function<List<Contribution>, Map<String, Double>> combined,
+            String race,
+            String trait,
+            double none) {
+        RaceGifts sure = gifts.apply(race);
+        return combined.apply(sure.gives()).getOrDefault(trait, none)
+                * sure.scales().getOrDefault(trait, sure.scales().getOrDefault("*", 1.0));
+    }
+
+    /** What a person of this race has on top of the health of the body's own role. A Trork keeps its role's. */
+    public double health(String race) {
+        return race.equals(CampKinds.TRORK) ? 0 : health.applyAsDouble(race);
     }
 
     private double aptitude(String race) {

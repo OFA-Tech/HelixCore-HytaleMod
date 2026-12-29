@@ -25,6 +25,9 @@ import com.hypixel.hytale.server.core.modules.entity.component.ActiveAnimationCo
 import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.PersistentModel;
 import com.hypixel.hytale.server.core.modules.entity.player.PlayerSkinComponent;
+import com.hypixel.hytale.server.core.modules.entitystats.EntityStatMap;
+import com.hypixel.hytale.server.core.modules.entitystats.asset.DefaultEntityStatTypes;
+import com.hypixel.hytale.server.core.modules.entitystats.modifier.StaticModifier;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import com.hypixel.hytale.server.npc.NPCPlugin;
 import com.hypixel.hytale.server.npc.components.NPCComponent;
@@ -37,9 +40,13 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.ToDoubleFunction;
 import javax.annotation.Nonnull;
 import net.ofatech.helixcore.application.tribe.PersonLook;
 import net.ofatech.helixcore.application.tribe.SleepPose;
@@ -56,6 +63,9 @@ public final class HytalePeople extends RefSystem<EntityStore> {
     private final ComponentType<EntityStore, HytaleSummons.Mark> mark;
     private final Function<UUID, Optional<String>> raceBody;
     private final BiConsumer<String, Throwable> errors;
+    private final ToDoubleFunction<UUID> raceHealth;
+    private final Consumer<String> log;
+    private final Set<String> told = ConcurrentHashMap.newKeySet();
     private final PersonLook looks;
 
     /** @param raceBody the model the race of this camp member gives, if it gives one */
@@ -63,10 +73,14 @@ public final class HytalePeople extends RefSystem<EntityStore> {
             ComponentRegistryProxy<EntityStore> registry,
             HytaleSummons summons,
             Function<UUID, Optional<String>> raceBody,
+            ToDoubleFunction<UUID> raceHealth,
+            Consumer<String> log,
             BiConsumer<String, Throwable> errors) {
         saved = registry.registerComponent(Saved.class, "HelixCore_PersonLook", Saved.CODEC);
         mark = summons.mark();
         this.raceBody = raceBody;
+        this.raceHealth = raceHealth;
+        this.log = log;
         this.errors = errors;
         looks = new PersonLook(() -> errors.accept(
                 "A saved look of a camp member could not be used; a new one is made",
@@ -126,15 +140,20 @@ public final class HytalePeople extends RefSystem<EntityStore> {
             @Nonnull CommandBuffer<EntityStore> commands) {
         NPCComponent npc = commands.getComponent(ref, NPCComponent.getComponentType());
         ModelComponent body = commands.getComponent(ref, ModelComponent.getComponentType());
-        if (npc == null
-                || body == null
-                || npc.getRoleIndex() != NPCPlugin.get().getIndex(PersonLook.ROLE)
-                // A body of the race's own model is saved by the game.
-                || !PLAYER.equals(body.getModel().getModelAssetId())) {
+        if (npc == null || body == null || npc.getRoleIndex() != NPCPlugin.get().getIndex(PersonLook.ROLE)) {
             return;
         }
         try {
             HytaleSummons.Mark member = commands.getComponent(ref, mark);
+            if (member != null && member.record != null) {
+                UUID record = member.record;
+                // Later, so the role has set the body's own health first.
+                commands.run(later -> health(ref, later, record));
+            }
+            // A body of the race's own model is saved by the game.
+            if (!PLAYER.equals(body.getModel().getModelAssetId())) {
+                return;
+            }
             UUIDComponent id = commands.getComponent(ref, UUIDComponent.getComponentType());
             // The member's own id seeds the look, so a body made again keeps the face.
             UUID seed = member != null && member.record != null
@@ -172,6 +191,32 @@ public final class HytalePeople extends RefSystem<EntityStore> {
             @Nonnull Store<EntityStore> store,
             @Nonnull CommandBuffer<EntityStore> commands) {}
 
+    private void health(Ref<EntityStore> ref, Store<EntityStore> store, UUID record) {
+        try {
+            EntityStatMap stats = ref.isValid() ? store.getComponent(ref, EntityStatMap.getComponentType()) : null;
+            double bonus = raceHealth.applyAsDouble(record);
+            if (stats == null || bonus == 0) {
+                return;
+            }
+            int health = DefaultEntityStatTypes.getHealth();
+            // The game saves the modifier with the body: only a body that did not have it yet is filled up.
+            if (stats.putModifier(
+                            EntityStatMap.Predictable.SELF,
+                            health,
+                            "HelixCore_Race",
+                            new StaticModifier(
+                                    com.hypixel.hytale.server.core.modules.entitystats.modifier.Modifier.ModifierTarget
+                                            .MAX,
+                                    StaticModifier.CalculationType.ADDITIVE,
+                                    (float) bonus))
+                    == null) {
+                stats.maximizeStatValue(EntityStatMap.Predictable.SELF, health);
+            }
+        } catch (RuntimeException e) {
+            errors.accept("Could not give a camp member its race's health", e);
+        }
+    }
+
     // Null when the race gives no body, or one a person cannot wear: it then looks like a player.
     private Model modelOf(UUID record) {
         String wanted = raceBody.apply(record).orElse(null);
@@ -181,6 +226,10 @@ public final class HytalePeople extends RefSystem<EntityStore> {
         ModelAsset asset = ModelAsset.getAssetMap().getAsset(wanted);
         // The role moves like a player, so only a model made from the player's can wear it.
         if (asset == null || !ModelAsset.getAssetMap().getChildren(PLAYER).contains(wanted)) {
+            if (told.add(wanted)) {
+                log.accept("A person cannot wear the model " + wanted
+                        + " (missing, or not made from the player's): its people look like players");
+            }
             return null;
         }
         return Model.createUnitScaleModel(asset);

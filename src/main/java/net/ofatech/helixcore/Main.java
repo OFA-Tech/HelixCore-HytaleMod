@@ -265,6 +265,7 @@ public final class Main extends JavaPlugin {
                     player -> groupsAtStop == null ? "" : groupsAtStop.selectedId(player));
     private SummonService summonsAtStop;
     // The model a camp member's race gives; the camps are set up apart from the bodies that wear it.
+    private volatile java.util.function.ToDoubleFunction<java.util.UUID> raceHealth = member -> 0;
     private volatile java.util.function.Function<java.util.UUID, java.util.Optional<String>> raceBody =
             member -> java.util.Optional.empty();
     // The group that befriended a camp; the camps are set up after the rules that ask.
@@ -347,6 +348,11 @@ public final class Main extends JavaPlugin {
         looks.aptitudes(race -> genetics.gifts(race, java.util.Map.of()), powers::combined);
         kinds.peoples(genetics::race, genetics::races, rules::peoples);
         looks.people(race -> genetics.race(race).isPresent());
+        raceHealth = member -> camps.load().stream()
+                .filter(camp -> camp.members().stream().anyMatch(one -> one.id().equals(member)))
+                .findFirst()
+                .map(camp -> looks.health(camp.race()))
+                .orElse(0.0);
         raceBody = member -> camps.load().stream()
                 .filter(camp -> camp.members().stream().anyMatch(one -> one.id().equals(member)))
                 .findFirst()
@@ -3118,7 +3124,12 @@ public final class Main extends JavaPlugin {
                 line -> getLogger().at(Level.INFO).log("%s", line));
         ticks.put("riders", adopted::riders);
         var people = new net.ofatech.helixcore.infrastructure.platforms.hytale.HytalePeople(
-                getEntityStoreRegistry(), summonWorld, member -> raceBody.apply(member), errors);
+                getEntityStoreRegistry(),
+                summonWorld,
+                member -> raceBody.apply(member),
+                member -> raceHealth.applyAsDouble(member),
+                line -> getLogger().at(Level.INFO).log("%s", line),
+                errors);
         getEntityStoreRegistry().registerSystem(people);
         getEntityStoreRegistry().registerSystem(people.waker());
         summons.wild(

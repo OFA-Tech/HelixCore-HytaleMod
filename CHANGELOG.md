@@ -10,6 +10,7 @@
 - New land also raises camps of the peoples native to a world, at most 4 peoples per world with the Trork among
   them (server setting "Peoples per world", 0 for all). Which ones depends on the world. Not seen in game.
 - A race, from a pack or a mod, can name the game's villages that are its people's. They are recorded as its camps, and no other camp of that people is founded where the game has those villages. Not seen in game.
+- People of a race's camp have the health their race is sure to add on top of their body's own. A race whose model a person cannot wear is named once in the server log. Not seen in game.
 - A race's camp is called by the race's name. Not seen in game.
 - A race's people stand up when they wake, instead of sliding about still lying down. Not seen in game.
 - A race's only tribe that dies out is founded again after 7 game days. One an admin removed stays removed.

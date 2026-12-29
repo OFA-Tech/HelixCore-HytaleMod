@@ -194,6 +194,19 @@ class CampLooksTest {
     }
 
     @Test
+    void aPersonHasTheHealthItsRaceIsSureToAdd() {
+        CampLooks looks = CampLooks.trork(() -> TENT);
+        looks.aptitudes(
+                race -> new net.ofatech.helixcore.domain.model.genetics.RaceGifts(
+                        List.of(), false, race.equals("halved") ? Map.of("*", 0.5) : Map.of()),
+                gives -> Map.of("helixcore:max-health", 20.0));
+
+        assertThat(looks.health("tough")).isEqualTo(20);
+        assertThat(looks.health("halved")).isEqualTo(10);
+        assertThat(looks.health(CampKinds.TRORK)).isZero();
+    }
+
+    @Test
     void aSpeedSetByHandWinsOverTheTraitsAndKeepsNoLimits() {
         CampLooks looks = clever(Map.of("quick", 1.5));
         looks.learning("quick", 5, List.of(), "mypack");
