@@ -235,7 +235,8 @@ public final class CampCommands {
         return new Here(
                 say(
                         player,
-                        Text.key("helixcore.tribe.here_title", "{kind} camp").with("kind", name(camp.kind()))),
+                        Text.key("helixcore.tribe.here_title", "{kind} camp")
+                                .with("kind", kindName(player, camp.kind()))),
                 body);
     }
 
@@ -313,7 +314,7 @@ public final class CampCommands {
                 camp.centre().z(),
                 line,
                 seats,
-                say(by, removal(camp)),
+                say(by, removal(by, camp)),
                 camp.village());
     }
 
@@ -432,7 +433,7 @@ public final class CampCommands {
                 .filter(camp -> camp.state() == Camp.State.RUNNING || camp.state() == Camp.State.STOPPED)
                 .filter(camp -> !camp.village())
                 .findFirst()
-                .map(CampCommands::removal);
+                .map(camp -> removal(by, camp));
     }
 
     private static Text gamesOwn() {
@@ -441,19 +442,23 @@ public final class CampCommands {
                 "That village is the game's own. The setting 'Native villages are camps' decides whether such villages are recorded.");
     }
 
-    private static Text removal(Camp camp) {
+    private Text removal(PlayerId by, Camp camp) {
         return Text.key(
                         "helixcore.tribe.remove_warning",
                         "Remove the {kind} camp at {x} {y} {z}? Its members ({n}), what they remember and its store are deleted for good. Its huts stay as blocks.")
                 .with(
-                        "kind", name(camp.kind()),
+                        "kind", kindName(by, camp.kind()),
                         "x", camp.centre().x(),
                         "y", camp.centre().y(),
                         "z", camp.centre().z(),
                         "n", camp.members().size());
     }
 
-    static String name(String kind) {
+    String kindName(PlayerId by, String kind) {
+        return kinds.named(kind).map(race -> say(by, race.nameText())).orElseGet(() -> name(kind));
+    }
+
+    private static String name(String kind) {
         String id = kind.substring(kind.lastIndexOf(':') + 1);
         return Character.toUpperCase(id.charAt(0)) + id.substring(1);
     }

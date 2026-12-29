@@ -1454,6 +1454,26 @@ class CampDriverTest {
     }
 
     @Test
+    void aRacesCampIsNamedAfterTheRaceAndNotItsId() {
+        net.ofatech.helixcore.domain.model.genetics.Race folk =
+                new net.ofatech.helixcore.domain.model.genetics.Race("mymod:kobold", "Clay Folk", java.util.Map.of());
+        kinds.peoples(id -> java.util.Optional.of(folk), () -> java.util.List.of(folk), () -> true);
+        Camp theirs = Camp.founded(camp.id(), "people:mymod:kobold", folk.id(), camp.centre());
+        files.put(theirs.id(), theirs);
+        CampCommands commands = commands();
+
+        assertThat(commands.here(
+                                ADMIN,
+                                camp.centre().world(),
+                                camp.centre().x(),
+                                camp.centre().z())
+                        .orElseThrow()
+                        .title())
+                .isEqualTo("Clay Folk camp");
+        assertThat(commands.rows(ADMIN).getFirst().removal()).contains("Remove the Clay Folk camp");
+    }
+
+    @Test
     void theHomeCardShowsTheStoreAndTheHutBeingBuilt() {
         files.put(
                 camp.id(),

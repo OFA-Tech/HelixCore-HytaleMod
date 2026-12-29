@@ -9,6 +9,7 @@
   player's, else looking like players, with a face, hair and clothes that are saved with them. For mods: `peoples()` and `registerPeople`. Not seen in game.
 - New land also raises camps of the peoples native to a world, at most 4 peoples per world with the Trork among
   them (server setting "Peoples per world", 0 for all). Which ones depends on the world. Not seen in game.
+- A race's camp is called by the race's name. Not seen in game.
 - A race's people stand up when they wake, instead of sliding about still lying down. Not seen in game.
 - A race's only tribe that dies out is founded again after 7 game days. One an admin removed stays removed.
   Not seen in game.

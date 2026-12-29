@@ -132,6 +132,11 @@ public final class CampKinds {
                 : race.apply(id);
     }
 
+    /** The race a kind is named after, whether or not such camps are on; empty for a kind made by hand. */
+    public Optional<Race> named(String kind) {
+        return kind.startsWith(PEOPLE) ? race.apply(kind.substring(PEOPLE.length())) : Optional.empty();
+    }
+
     private Optional<Kind> handMade(String raceId) {
         return kinds.entrySet().stream()
                 .filter(entry -> entry.getValue().race.equals(raceId))

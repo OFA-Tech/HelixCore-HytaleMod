@@ -128,7 +128,7 @@ public final class CampHomeCard {
     private static Text neighbour(CampCommands camps, PlayerId player, Camp from, TribesApi.Neighbour near) {
         return Text.key("helixcore.tribe.near", "Nearby: {kind} camp to the {direction}, {stance}.")
                 .with(
-                        "kind", CampCommands.name(near.camp().kind()),
+                        "kind", camps.kindName(player, near.camp().kind()),
                         "direction", camps.say(player, direction(from, near.camp())),
                         "stance", camps.say(player, stance(near.standing())));
     }
