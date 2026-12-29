@@ -391,6 +391,29 @@ public final class Main extends JavaPlugin {
                 .registerGlobal(
                         com.hypixel.hytale.server.core.universe.world.events.ChunkPreLoadProcessEvent.class,
                         event -> HytaleLand.generated(founding, event));
+        var owedTribes = new net.ofatech.helixcore.application.tribe.OwedTribes(
+                kinds,
+                camps,
+                rules,
+                rules::villages,
+                new net.ofatech.helixcore.application.tribe.NativePlaces() {
+                    @Override
+                    public java.util.List<String> of(String world) {
+                        return worldPlaces.of(world);
+                    }
+
+                    @Override
+                    public boolean knows(String name) {
+                        return worldPlaces.knows(name) || HytaleCamps.hasWorld(name);
+                    }
+                },
+                world -> HytaleCamps.players(world).stream()
+                        .map(player -> new net.ofatech.controlcore.domain.model.block.BlockSpot(
+                                world, (int) player.x(), (int) player.y(), (int) player.z()))
+                        .toList(),
+                founding::owe,
+                new java.util.SplittableRandom(),
+                line -> getLogger().at(Level.INFO).log(line));
         CampAdmin campAdmin = new CampAdmin(camps, summons, lumber, builder);
         CampDriver driver = new CampDriver(
                 camps,
@@ -440,6 +463,7 @@ public final class Main extends JavaPlugin {
                                     () -> HytaleCamps.pvp(world),
                                     () -> HytaleCamps.players(world));
                             surveyor.tick(world);
+                            owedTribes.tick(world, elapsed);
                             founding.attempt(world);
                         },
                         errors));
@@ -1809,6 +1833,18 @@ public final class Main extends JavaPlugin {
                                             .at(Level.WARNING)
                                             .withCause(e)
                                             .log("MultiversalTale could not tell the season; this is logged once"));
+                            MultiversalTaleLink.places(
+                                    link,
+                                    places -> worldPlaces = places,
+                                    () -> getLogger()
+                                            .at(Level.WARNING)
+                                            .log("This MultiversalTale cannot tell where worlds are. Update"
+                                                    + " MultiversalTale."),
+                                    e -> getLogger()
+                                            .at(Level.WARNING)
+                                            .withCause(e)
+                                            .log(
+                                                    "MultiversalTale could not tell where a world is; this is logged once"));
                             MultiversalTaleLink.dangers(
                                     link,
                                     needs,
@@ -4531,6 +4567,18 @@ public final class Main extends JavaPlugin {
     private java.util.function.Supplier<java.util.List<String>> checkQuests = java.util.List::of;
 
     // MultiversalTale's season of a world, by name; for a server with no calendar of its own.
+    private volatile net.ofatech.helixcore.application.tribe.NativePlaces worldPlaces =
+            new net.ofatech.helixcore.application.tribe.NativePlaces() {
+                @Override
+                public java.util.List<String> of(String world) {
+                    return java.util.List.of();
+                }
+
+                @Override
+                public boolean knows(String name) {
+                    return false;
+                }
+            };
     private volatile java.util.function.Function<String, String> skySeason = world -> "";
 
     @Override

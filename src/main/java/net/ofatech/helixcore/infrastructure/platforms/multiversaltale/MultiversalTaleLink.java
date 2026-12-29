@@ -9,6 +9,7 @@ import java.util.stream.Collectors;
 import net.ofatech.controlcore.api.LinkContext;
 import net.ofatech.controlcore.domain.model.PlayerId;
 import net.ofatech.helixcore.api.NeedsApi;
+import net.ofatech.helixcore.application.tribe.NativePlaces;
 import net.ofatech.multiversaltale.api.CanMove;
 import net.ofatech.multiversaltale.api.GroupSource;
 
@@ -40,6 +41,12 @@ public final class MultiversalTaleLink {
     public static void seasons(
             LinkContext link, Consumer<Function<String, String>> use, Runnable older, Consumer<Throwable> failed) {
         MultiversalTaleSeasonLink.start(link, use, older, failed);
+    }
+
+    /** Takes where MultiversalTale says worlds are; it answers nothing once the link stops. */
+    public static void places(
+            LinkContext link, Consumer<NativePlaces> use, Runnable older, Consumer<Throwable> failed) {
+        MultiversalTalePlaceLink.start(link, use, older, failed);
     }
 
     /**

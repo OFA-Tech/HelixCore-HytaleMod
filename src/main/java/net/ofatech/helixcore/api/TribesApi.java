@@ -58,7 +58,16 @@ public interface TribesApi {
      *
      * @param counterpart whether the race has one
      */
-    record People(boolean counterpart) {}
+    record People(boolean counterpart, List<String> home) {
+
+        public People {
+            home = List.copyOf(home);
+        }
+
+        public People(boolean counterpart) {
+            this(counterpart, List.of());
+        }
+    }
 
     /**
      * A kind of camp made from a race.
@@ -71,6 +80,11 @@ public interface TribesApi {
      * Every race but the Trork has a kind of camp made from it, with no call needed, unless the server setting "Race
      * peoples" is off. This gives or takes a race's. A later call for the same race wins. Camps of a race with none lie
      * dormant, and are kept.
+     *
+     * <p>Every race with a kind of camp is also given one tribe of its own, near a player in its native place: a world
+     * whose name, or whose MultiversalTale place or anything it is in, is named in {@code home}. With no {@code home},
+     * or with no name in it that the server knows, these are the normal worlds. That tribe takes no place in the camp
+     * limit.
      *
      * @return closing it takes back what this call said
      */

@@ -521,12 +521,14 @@ class FoundingTest {
     @Test
     void theCampLimitHoldsWhenTwoWorldsFoundAtOnce() {
         rules = rules.withWorlds(Set.of(WORLD, "other")).withCampLimit(1);
+        // The first is the Trork's own tribe and takes no place in the limit.
+        camps.add(Camp.founded(UUID.randomUUID(), "trork", "trork", new BlockSpot(WORLD, -9000, 70, 0)));
         Founding founding = generated();
         generateIn(founding, "other");
 
         atOnce(founding, WORLD, "other");
 
-        assertThat(camps).hasSize(1);
+        assertThat(camps).hasSize(2);
         assertThat(file.decided()).hasSize(2);
     }
 
@@ -576,9 +578,11 @@ class FoundingTest {
         camps.clear();
         file = Cells.NONE;
         rules = rules.withCampLimit(1);
+        // The first is the Trork's own tribe and takes no place in the limit.
         camps.add(Camp.founded(UUID.randomUUID(), "trork", "trork", new BlockSpot(WORLD, -9000, 70, 0)));
+        camps.add(Camp.founded(UUID.randomUUID(), "trork", "trork", new BlockSpot(WORLD, -12000, 70, 0)));
         generated().attempt(WORLD);
-        assertThat(camps).hasSize(1);
+        assertThat(camps).hasSize(2);
         assertThat(file.decided()).hasSize(1);
     }
 
@@ -669,7 +673,9 @@ class FoundingTest {
     @Test
     void oneCallSavesTheCellsOnceForAllItsPlantsAndOnceForAllItsRefusals() {
         rules = rules.withCampLimit(1);
+        // The first is the Trork's own tribe and takes no place in the limit.
         camps.add(Camp.founded(UUID.randomUUID(), "trork", "trork", new BlockSpot(WORLD, -9000, 70, 0)));
+        camps.add(Camp.founded(UUID.randomUUID(), "trork", "trork", new BlockSpot(WORLD, -12000, 70, 0)));
         Founding founding = founding();
         for (int cell = 0; cell < Founding.PER_CALL; cell++) {
             generate(founding, cell * 3);
@@ -829,6 +835,51 @@ class FoundingTest {
         founding.foundHere(WORLD, x, 10, answers::add);
         founding.attempt(WORLD);
         return answers.getLast();
+    }
+
+    @Test
+    void aRacesOwnTribeIgnoresTheCampLimitAndTakesNoPlaceInIt() {
+        rules = rules.withCampLimit(0);
+        Founding founding = founding();
+
+        assertThat(founding.owe(CampKinds.TRORK, WORLD, 10, 10, answers::add)).isTrue();
+        founding.attempt(WORLD);
+
+        assertThat(answers).containsExactly(FoundingAnswer.FOUNDED);
+        rules = rules.withCampLimit(1);
+        assertThat(asked(5000)).isEqualTo(FoundingAnswer.FOUNDED);
+        assertThat(asked(9000)).isEqualTo(FoundingAnswer.LIMIT);
+    }
+
+    @Test
+    void withAVillageEveryCampRaisedForItsRaceCounts() {
+        camps.add(Camp.founded(UUID.randomUUID(), Camp.VILLAGE, CampKinds.TRORK, new BlockSpot(WORLD, 5000, 70, 0)));
+        camps.add(Camp.founded(UUID.randomUUID(), CampKinds.TRORK, CampKinds.TRORK, new BlockSpot(WORLD, 9000, 70, 0)));
+        rules = rules.withCampLimit(1);
+
+        assertThat(asked(10)).isEqualTo(FoundingAnswer.LIMIT);
+    }
+
+    @Test
+    void aRaceThatGotACampMeanwhileIsOwedNoSecondOne() {
+        camps.add(Camp.founded(UUID.randomUUID(), CampKinds.TRORK, CampKinds.TRORK, new BlockSpot(WORLD, 9000, 70, 0)));
+        Founding founding = founding();
+
+        founding.owe(CampKinds.TRORK, WORLD, 10, 10, answers::add);
+        founding.attempt(WORLD);
+
+        assertThat(camps).hasSize(1);
+    }
+
+    @Test
+    void oneTribeOfAKindIsLookedForAtATimeAndAStillWorldDoesNotBlockTheRest() {
+        Founding founding = founding();
+
+        assertThat(founding.owe(CampKinds.TRORK, "still", 0, 0, answers::add)).isTrue();
+        assertThat(founding.owe(CampKinds.TRORK, WORLD, 0, 0, answers::add)).isFalse();
+
+        now = now.plus(Duration.ofMinutes(5));
+        assertThat(founding.owe(CampKinds.TRORK, WORLD, 0, 0, answers::add)).isTrue();
     }
 
     @Test

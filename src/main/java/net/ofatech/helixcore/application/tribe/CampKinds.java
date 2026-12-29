@@ -52,12 +52,15 @@ public final class CampKinds {
 
     private static final class Say {
 
-        private final boolean counterpart;
+        private final People people;
 
-        private Say(boolean counterpart) {
-            this.counterpart = counterpart;
+        private Say(People people) {
+            this.people = people;
         }
     }
+
+    /** A race that has a kind of camp, and so is owed a tribe in its native place. */
+    public record Tribe(String race, String kind, List<String> home) {}
 
     /** Where the races are read from, set once genetics exists. */
     public void peoples(Function<String, Optional<Race>> race, Supplier<List<Race>> races, BooleanSupplier on) {
@@ -68,7 +71,7 @@ public final class CampKinds {
 
     public Subscription registerPeople(String raceId, People people) {
         Guard.notBlank(raceId, "race");
-        Say say = new Say(Guard.notNull(people, "people").counterpart());
+        Say say = new Say(Guard.notNull(people, "people"));
         says.put(raceId, say);
         return () -> says.remove(raceId, say);
     }
@@ -83,6 +86,32 @@ public final class CampKinds {
                 .toList();
     }
 
+    /** Sorted by race. The Trork always; any other race through its own kind, else the one made from it. */
+    public List<Tribe> tribes() {
+        // The built-in camps are of the race "trork", not of the Trork's id.
+        return Stream.concat(Stream.of(TRORK), races.get().stream().map(Race::id))
+                .filter(id -> !id.equals(Race.TRORK.id()))
+                .distinct()
+                .sorted()
+                .flatMap(id -> tribe(id).stream())
+                .toList();
+    }
+
+    private Optional<Tribe> tribe(String raceId) {
+        Say say = says.get(raceId.equals(TRORK) ? Race.TRORK.id() : raceId);
+        List<String> home = say == null ? List.of() : say.people.home();
+        if (raceId.equals(TRORK)) {
+            return Optional.of(new Tribe(raceId, TRORK, home));
+        }
+        String own = kinds.entrySet().stream()
+                .filter(entry -> entry.getValue().race.equals(raceId))
+                .map(Map.Entry::getKey)
+                .sorted()
+                .findFirst()
+                .orElse(PEOPLE + raceId);
+        return has(own) ? Optional.of(new Tribe(raceId, own, home)) : Optional.empty();
+    }
+
     /** The race of a generated kind; empty for any other. */
     public Optional<Race> raceOf(String kind) {
         if (!kind.startsWith(PEOPLE) || !peoplesOn.getAsBoolean()) {
@@ -91,7 +120,9 @@ public final class CampKinds {
         String id = kind.substring(PEOPLE.length());
         Say say = says.get(id);
         // The Trork have the built-in kind already.
-        return id.equals(Race.TRORK.id()) || say != null && !say.counterpart ? Optional.empty() : race.apply(id);
+        return id.equals(Race.TRORK.id()) || say != null && !say.people.counterpart()
+                ? Optional.empty()
+                : race.apply(id);
     }
 
     private Optional<Kind> handMade(String raceId) {

@@ -6,9 +6,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import net.ofatech.helixcore.api.HelixCoreApi;
 import net.ofatech.helixcore.api.TribesApi;
 import net.ofatech.helixcore.application.tribe.CampKinds;
+import net.ofatech.helixcore.domain.model.genetics.Race;
 import net.ofatech.helixcore.domain.model.tribe.HutDesign;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TreeKind;
@@ -60,6 +63,9 @@ class PackTribesTest {
                                 (double) args[1],
                                 (List<net.ofatech.helixcore.domain.model.tribe.HutDesign>) args[2],
                                 (String) args[3]);
+                    }
+                    if (method.getName().equals("registerPeople")) {
+                        return kinds.registerPeople((String) args[0], (TribesApi.People) args[1]);
                     }
                     if (method.getName().equals("registerLook")) {
                         return looks.register((String) args[0], (String) args[1], (String) args[2], (String) args[3]);
@@ -141,6 +147,18 @@ class PackTribesTest {
         packs.load("looks.json", "{\"campRaces\": [{\"id\": \"mypack:kobold\", \"body\": \"Kobold\"}]}");
         assertThat(looks.role("mypack:kobold")).isEqualTo("Kobold");
         assertThat(looks.prefab("mypack:kobold")).isEqualTo("");
+    }
+
+    @Test
+    void aPackNamesWhereARacesPeopleIsAtHomeOrThatItHasNone() {
+        kinds.peoples(id -> Optional.empty(), () -> List.of(new Race("mypack:kobold", "Kobold", Map.of())), () -> true);
+
+        packs.load("home.json", "{\"campRaces\": [{\"id\": \"mypack:kobold\", \"home\": [\"mt:mars\"]}]}");
+        assertThat(kinds.tribes())
+                .contains(new CampKinds.Tribe("mypack:kobold", "people:mypack:kobold", List.of("mt:mars")));
+
+        packs.load("none.json", "{\"campRaces\": [{\"id\": \"mypack:kobold\", \"counterpart\": false}]}");
+        assertThat(kinds.tribes()).noneMatch(tribe -> tribe.race().equals("mypack:kobold"));
     }
 
     @Test

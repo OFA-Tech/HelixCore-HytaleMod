@@ -244,6 +244,18 @@ the new hut, and its wood goes back to the store. A block a player placed or cha
 a claim stay. An old hut is left as it is while anything but its own blocks or wild plants
 stands where the new one would go. No huts are listed by default, and the built-in Trorks keep their tent.
 
+### Where a race's people lives
+
+Every race but the Trork gets one tribe of its own, founded on loaded land near a player, outside the camp limit.
+The Trork have their village; with villages off they get a camp. `home` names where that tribe belongs: a world's
+name, or with MultiversalTale a place such as a moon, a planet, a star system or a galaxy. With no `home`, or none
+this server has, it is the normal worlds. The world must also be one of the worlds with tribes. `"counterpart":
+false` gives the race no people.
+
+```json
+{"campRaces": [{"id": "mypack:kobold", "home": ["mt:mars"]}]}
+```
+
 ## Kinds from other mods
 
 A mod can add actions, needs, gives and conditions of its own. Their names always have the mod in front:

@@ -73,6 +73,10 @@ public final class HytaleCamps {
         };
     }
 
+    public static boolean hasWorld(String name) {
+        return Universe.get().getWorld(name) != null;
+    }
+
     public static boolean pvp(String world) {
         World here = Universe.get().getWorld(world);
         return here != null && here.getWorldConfig().isPvpEnabled();

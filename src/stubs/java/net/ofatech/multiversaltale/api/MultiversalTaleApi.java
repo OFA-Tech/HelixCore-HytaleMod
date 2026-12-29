@@ -10,4 +10,6 @@ public interface MultiversalTaleApi {
     }
 
     SkyApi sky();
+
+    WorldsApi worlds();
 }

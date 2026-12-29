@@ -3,8 +3,9 @@
 ## Unreleased
 
 - Every race but the Trork has a kind of camp of its own, pack and addon races too: an admin founds one with
-  `/hx-tribe-found --kind=people:<race id>`. The server setting "Race peoples" switches them off. New land does not
-  raise them yet. Without a role of its own a race's members are people: in the race's body when it is made from the
+  `/hx-tribe-found --kind=people:<race id>`. The server setting "Race peoples" switches them off. Every race also
+  gets one tribe of its own on loaded land near a player, in its native world, outside the camp limit, also on land
+  already explored. Without a role of its own a race's members are people: in the race's body when it is made from the
   player's, else looking like players, with a face, hair and clothes that are saved with them. For mods: `peoples()` and `registerPeople`. Not seen in game.
 - Fixed: the hub's Character page names a player's race when they have no species, and the Heritage skill node has a picture.
 - In Portuguese and Spanish, the key tag of an ability slot with no key now shows the slot number instead of a cut word.

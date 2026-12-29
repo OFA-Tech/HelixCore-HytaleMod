@@ -30,6 +30,7 @@ import net.ofatech.controlcore.domain.model.text.Text;
 import net.ofatech.helixcore.api.BestiaryApi;
 import net.ofatech.helixcore.api.HelixCoreApi;
 import net.ofatech.helixcore.api.PacksApi;
+import net.ofatech.helixcore.api.TribesApi.People;
 import net.ofatech.helixcore.api.kit.ScriptedAbility;
 import net.ofatech.helixcore.application.kind.KindsService;
 import net.ofatech.helixcore.domain.model.ability.Activation;
@@ -1874,7 +1875,15 @@ public final class JsonPacks implements PacksApi {
             JsonObject hut = entry.getAsJsonObject();
             huts.add(new HutDesign(text(hut, "prefab"), number(hut, "knowledge"), (int) number(hut, "beds")));
         }
+        List<String> home = new ArrayList<>();
+        for (JsonElement name : array(o, "home")) {
+            home.add(name.getAsString());
+        }
+        boolean counterpart = !o.has("counterpart") || o.get("counterpart").getAsBoolean();
         api.tribes().registerLook(id, text(o, "body", null), text(o, "hut", null), from);
+        if (!home.isEmpty() || !counterpart) {
+            api.tribes().registerPeople(id, new People(counterpart, home));
+        }
         if (o.has("learningSpeed")) {
             api.tribes().registerHuts(id, number(o, "learningSpeed"), huts, from);
         } else if (!huts.isEmpty()) {

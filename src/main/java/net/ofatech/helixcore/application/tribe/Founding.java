@@ -47,9 +47,12 @@ public final class Founding {
     private static final Duration SAVE_AGAIN = Duration.ofMinutes(1);
     private static final Duration ASK_AGAIN = Duration.ofMinutes(1);
     private static final Duration LOOK_FOR = Duration.ofMinutes(1);
+    private static final Duration OWED_FOR = Duration.ofSeconds(20);
 
     // At most one a world.
     private final Map<String, Request> asked = new ConcurrentHashMap<>();
+
+    private final Map<String, Request> owed = new ConcurrentHashMap<>();
 
     private final CellStore store;
     private final CampStore camps;
@@ -129,7 +132,7 @@ public final class Founding {
         cells = store.load().orElse(null);
     }
 
-    private record Request(String kind, int x, int z, Instant until, Consumer<FoundingAnswer> answer) {}
+    private record Request(String kind, int x, int z, Instant until, boolean owed, Consumer<FoundingAnswer> answer) {}
 
     /**
      * An admin's wish for a camp on land of any age. The next attempts look at it and answer, on the world's thread.
@@ -141,7 +144,24 @@ public final class Founding {
     }
 
     public boolean foundHere(String kind, String world, int x, int z, Consumer<FoundingAnswer> answer) {
-        return asked.putIfAbsent(world, new Request(kind, x, z, time.instant().plus(LOOK_FOR), answer)) == null;
+        return asked.putIfAbsent(world, new Request(kind, x, z, time.instant().plus(LOOK_FOR), false, answer)) == null;
+    }
+
+    /**
+     * A race's own tribe: looked at like an admin's wish, but outside the camp limit.
+     *
+     * @return false while a tribe of this kind is still being looked for, or another in this world
+     */
+    public synchronized boolean owe(String kind, String world, int x, int z, Consumer<FoundingAnswer> answer) {
+        Instant now = time.instant();
+        // A world that stopped ticking keeps its request: it must not block the others for ever.
+        owed.values().removeIf(request -> !now.isBefore(request.until().plus(LOOK_FOR)));
+        if (owed.containsKey(world)
+                || owed.values().stream().anyMatch(other -> other.kind().equals(kind))) {
+            return false;
+        }
+        owed.put(world, new Request(kind, x, z, now.plus(OWED_FOR), true, answer));
+        return true;
     }
 
     public static int[] spot(long seed, String world, int cellX, int cellZ, int apart) {
@@ -248,16 +268,19 @@ public final class Founding {
      */
     public void attempt(String world) {
         Runnable answer;
+        Runnable tribe;
         synchronized (this) {
             // The admin's look goes first, so that waiting cells cannot take the tick's reads from it.
-            answer = answerAsked(world);
+            answer = answerAsked(asked, world);
+            tribe = answerAsked(owed, world);
             turns(world);
         }
         answer.run();
+        tribe.run();
     }
 
-    private Runnable answerAsked(String world) {
-        Request request = asked.get(world);
+    private Runnable answerAsked(Map<String, Request> requests, String world) {
+        Request request = requests.get(world);
         if (request == null) {
             return () -> {};
         }
@@ -270,20 +293,20 @@ public final class Founding {
             }
         } catch (Exception | LinkageError e) {
             // A request left standing would fail again every tick and keep the waiting cells from their turns.
-            errors.accept("Could not found a camp an admin asked for in " + world, e);
+            errors.accept("Could not found a camp that was asked for in " + world, e);
             land.forget(world, request.x(), request.z());
             result = Optional.of(FoundingAnswer.UNREADABLE);
         }
         if (result.isEmpty()) {
             return () -> {};
         }
-        asked.remove(world);
+        requests.remove(world);
         FoundingAnswer told = result.get();
         return () -> {
             try {
                 request.answer().accept(told);
             } catch (Exception | LinkageError e) {
-                errors.accept("Could not tell an admin how founding a camp ended", e);
+                errors.accept("Could not tell how founding a camp ended", e);
             }
         };
     }
@@ -316,7 +339,13 @@ public final class Founding {
         if (spawns.stream().anyMatch(spawn -> near(spawn, here, now.spawnGap()))) {
             return Optional.of(FoundingAnswer.SPAWN);
         }
-        if (founded(others) >= now.campLimit()) {
+        if (request.owed()) {
+            // Another may have been founded since the look began.
+            String race = kinds.race(request.kind());
+            if (others.stream().anyMatch(camp -> camp.race().equals(race))) {
+                return Optional.of(FoundingAnswer.NEAR_CAMP);
+            }
+        } else if (founded(others) >= now.campLimit()) {
             return Optional.of(FoundingAnswer.LIMIT);
         }
         if (others.stream()
@@ -646,8 +675,18 @@ public final class Founding {
         long z = at.z() - waiting.z();
         return x * x + z * z < (long) blocks * blocks;
     }
-    // The game's villages are not camps HelixCore raised, so they leave the limit alone.
+    // The game's villages are not camps HelixCore raised, and each race's one tribe is owed to it: a camp of a race
+    // with
+    // no village stands for that tribe. Both leave the limit alone.
     private static long founded(List<Camp> camps) {
-        return camps.stream().filter(camp -> !camp.village()).count();
+        Set<String> settled =
+                camps.stream().filter(Camp::village).map(Camp::race).collect(Collectors.toSet());
+        List<Camp> raised = camps.stream().filter(camp -> !camp.village()).toList();
+        return raised.size()
+                - raised.stream()
+                        .map(Camp::race)
+                        .distinct()
+                        .filter(race -> !settled.contains(race))
+                        .count();
     }
 }
