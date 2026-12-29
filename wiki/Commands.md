@@ -342,7 +342,7 @@ These need the permission `ofatech.helixcore.admin`. They act on the player who 
 | `/hx-tribe-remove <number>` | Removes a camp for good, with its members and store. Its huts stay. Use it twice within 30 seconds |
 | `/hx-tribe-rank <camp> <member> <rank>` | Sets a member's rank: `worker`, `warrior`, `elder` or `chief`. A new chief moves the old one down |
 | `/hx-tribe-untie <number>` | Ends the tie between a camp and the group that befriended it |
-| `/hx-tribe-found [--kind=id]` | Founds a camp where you stand, on land of any age, and tells you later how it went. Without `--kind` it is a Trork camp; with it, any kind that is loaded. It refuses what new land would refuse, and its huts only go into air |
+| `/hx-tribe-found [--kind=id]` | Founds a camp where you stand, on land of any age, and tells you later how it went. Without `--kind` it is a Trork camp; with it, any kind that is loaded. Every race but the Trork has one, `people:` and the race id, for example `--kind=people:helixcore:human`, unless the server setting "Race peoples" is off. It refuses what new land would refuse, and its huts only go into air |
 
 ## Keys
 

@@ -18,6 +18,7 @@ public final class TribeSettings implements Supplier<TribeRules> {
     private final Setting<Boolean> progress;
     private final Setting<Boolean> newCamps;
     private final Setting<Boolean> villages;
+    private final Setting<Boolean> peoples;
     private final Setting<List<String>> worlds;
     private final Setting<Integer> campLimit;
     private final Setting<Integer> memberLimit;
@@ -61,6 +62,15 @@ public final class TribeSettings implements Supplier<TribeRules> {
                 Text.key(
                         "helixcore.tribe.settings.villages.about",
                         "The game's Trork villages are listed as camps. The game keeps their villagers. Off records no more; those recorded stay listed."));
+        peoples = register(
+                settings,
+                "tribes-race-peoples",
+                SettingType.bool(),
+                true,
+                Text.key("helixcore.tribe.settings.peoples", "Race peoples"),
+                Text.key(
+                        "helixcore.tribe.settings.peoples.about",
+                        "Every race has a kind of camp of its own. Off puts those camps to sleep; they are kept."));
         worlds = register(
                 settings,
                 "tribes-worlds",
@@ -190,6 +200,10 @@ public final class TribeSettings implements Supplier<TribeRules> {
 
     public int campsPerGroup() {
         return groupCamps.get();
+    }
+
+    public boolean peoples() {
+        return peoples.get();
     }
 
     public boolean towns() {

@@ -342,6 +342,7 @@ public final class Main extends JavaPlugin {
                 errors,
                 () -> com.hypixel.hytale.server.core.HytaleServer.get().isBooted());
         looks.aptitudes(race -> genetics.gifts(race, java.util.Map.of()), powers::combined);
+        kinds.peoples(genetics::race, genetics::races, rules::peoples);
         CampTrees trees = new CampTrees(
                 HytaleBlocks::block,
                 HytaleLand::top,

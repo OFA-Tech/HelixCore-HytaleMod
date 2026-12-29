@@ -54,6 +54,35 @@ public interface TribesApi {
     boolean newLand(String kind, boolean found);
 
     /**
+     * What a mod says of the kind of camp made from a race.
+     *
+     * @param counterpart whether the race has one
+     */
+    record People(boolean counterpart) {}
+
+    /**
+     * A kind of camp made from a race.
+     *
+     * @param kind its id, {@code people:} and the race's id
+     */
+    record PeopleKind(String kind, String race) {}
+
+    /**
+     * Every race but the Trork has a kind of camp made from it, with no call needed, unless the server setting "Race
+     * peoples" is off. This gives or takes a race's. A later call for the same race wins. Camps of a race with none lie
+     * dormant, and are kept.
+     *
+     * @return closing it takes back what this call said
+     */
+    Subscription registerPeople(String race, People people);
+
+    /**
+     * The kinds made from races that new camps can be founded of now, sorted by race. A race with a kind registered for it
+     * is left out: {@link #register(String, Ranks, List, String)} is how to change a race's ranks and trees.
+     */
+    List<PeopleKind> peoples();
+
+    /**
      * What the camps of a race look like.
      *
      * @param role the game role of a member's body

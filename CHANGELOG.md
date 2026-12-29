@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Every race but the Trork has a kind of camp of its own, pack and addon races too: an admin founds one with
+  `/hx-tribe-found --kind=people:<race id>`. The server setting "Race peoples" switches them off. New land does not
+  raise them yet, and without a look of their own their members look like Trorks. For mods: `peoples()` and `registerPeople`. Not seen in game.
 - Fixed: the hub's Character page names a player's race when they have no species, and the Heritage skill node has a picture.
 - In Portuguese and Spanish, the key tag of an ability slot with no key now shows the slot number instead of a cut word.
 - Fixed: hovering a cell of the Skill wheel no longer locks the page while nothing has to change.

@@ -4,17 +4,28 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import net.ofatech.controlcore.domain.event.Subscription;
 import net.ofatech.controlcore.domain.guard.Guard;
+import net.ofatech.helixcore.api.TribesApi.People;
+import net.ofatech.helixcore.api.TribesApi.PeopleKind;
+import net.ofatech.helixcore.domain.model.genetics.Race;
 import net.ofatech.helixcore.domain.model.tribe.Camp;
 import net.ofatech.helixcore.domain.model.tribe.Ranks;
 import net.ofatech.helixcore.domain.model.tribe.TreeKind;
 
-/** The kinds of camp there are: the built-in one, and those of the mods that are loaded. */
+/**
+ * The kinds of camp there are: the built-in one, those of the mods that are loaded, and one for every other race, worked
+ * out each time it is asked for.
+ */
 public final class CampKinds {
 
     public static final String TRORK = "trork";
+
+    private static final String PEOPLE = "people" + ':';
 
     // Compared by identity, so closing a replaced registration leaves the newer one, equal or not.
     private static final class Kind {
@@ -33,6 +44,74 @@ public final class CampKinds {
     }
 
     private final Map<String, Kind> kinds = new ConcurrentHashMap<>();
+    // What mods say of a race's generated kind. Each call is held by identity, as the kinds are.
+    private final Map<String, Say> says = new ConcurrentHashMap<>();
+    private volatile Function<String, Optional<Race>> race = id -> Optional.empty();
+    private volatile Supplier<List<Race>> races = List::of;
+    private volatile BooleanSupplier peoplesOn = () -> true;
+
+    private static final class Say {
+
+        private final boolean counterpart;
+
+        private Say(boolean counterpart) {
+            this.counterpart = counterpart;
+        }
+    }
+
+    /** Where the races are read from, set once genetics exists. */
+    public void peoples(Function<String, Optional<Race>> race, Supplier<List<Race>> races, BooleanSupplier on) {
+        this.race = race;
+        this.races = races;
+        this.peoplesOn = on;
+    }
+
+    public Subscription registerPeople(String raceId, People people) {
+        Guard.notBlank(raceId, "race");
+        Say say = new Say(Guard.notNull(people, "people").counterpart());
+        says.put(raceId, say);
+        return () -> says.remove(raceId, say);
+    }
+
+    /** The generated kinds new camps can be founded of: a race with a kind made by hand has that one instead. */
+    public List<PeopleKind> peoples() {
+        return races.get().stream()
+                .map(Race::id)
+                .filter(id -> has(PEOPLE + id) && handMade(id).isEmpty())
+                .sorted()
+                .map(id -> new PeopleKind(PEOPLE + id, id))
+                .toList();
+    }
+
+    /** The race of a generated kind; empty for any other. */
+    public Optional<Race> raceOf(String kind) {
+        if (!kind.startsWith(PEOPLE) || !peoplesOn.getAsBoolean()) {
+            return Optional.empty();
+        }
+        String id = kind.substring(PEOPLE.length());
+        Say say = says.get(id);
+        // The Trork have the built-in kind already.
+        return id.equals(Race.TRORK.id()) || say != null && !say.counterpart ? Optional.empty() : race.apply(id);
+    }
+
+    private Optional<Kind> handMade(String raceId) {
+        return kinds.entrySet().stream()
+                .filter(entry -> entry.getValue().race.equals(raceId))
+                .sorted(Map.Entry.comparingByKey())
+                .map(Map.Entry::getValue)
+                .findFirst();
+    }
+
+    // A generated kind follows one made by hand for its race, so that camps founded before it carry on.
+    private Optional<Kind> kind(String id) {
+        Kind own = kinds.get(id);
+        if (own != null) {
+            return Optional.of(own);
+        }
+        return raceOf(id)
+                .map(found -> handMade(found.id())
+                        .orElseGet(() -> new Kind(Ranks.standard(), TreeKind.standard(), found.id())));
+    }
 
     public CampKinds() {
         kinds.put(TRORK, new Kind(Ranks.standard(), TreeKind.standard(), TRORK));
@@ -74,6 +153,9 @@ public final class CampKinds {
         if (id.equals(Camp.VILLAGE)) {
             throw new IllegalArgumentException("the id " + id + " is for the villages of the game");
         }
+        if (id.startsWith(PEOPLE)) {
+            throw new IllegalArgumentException("the id " + id + " is one made from a race");
+        }
     }
 
     public boolean newLand(String id, boolean found) {
@@ -100,28 +182,26 @@ public final class CampKinds {
 
     /** A camp of a kind that is not here lies dormant. */
     public boolean has(String id) {
-        return kinds.containsKey(id);
+        return kinds.containsKey(id) || raceOf(id).isPresent();
     }
 
     /** The built-in ranks stand in for a kind that is gone, so that its camps can still be read. */
     public Ranks ranks(String id) {
-        Kind kind = kinds.get(id);
-        return kind == null ? Ranks.standard() : kind.ranks;
+        return registered(id).orElse(Ranks.standard());
     }
 
     /** Empty once the kind is gone, for what must not fall back on the built-in ranks. */
     public Optional<Ranks> registered(String id) {
-        return Optional.ofNullable(kinds.get(id)).map(kind -> kind.ranks);
+        return kind(id).map(kind -> kind.ranks);
     }
 
     /** The race of the camps a kind founds. */
     public String race(String id) {
-        Kind kind = kinds.get(id);
-        return kind == null ? TRORK : kind.race;
+        return kind(id).map(kind -> id.startsWith(PEOPLE) ? id.substring(PEOPLE.length()) : kind.race)
+                .orElse(TRORK);
     }
 
     public List<TreeKind> trees(String id) {
-        Kind kind = kinds.get(id);
-        return kind == null ? List.of() : kind.trees;
+        return kind(id).map(kind -> kind.trees).orElse(List.of());
     }
 }

@@ -677,6 +677,8 @@ TribeRank digger = new TribeRank(
 TribeRank boss = new TribeRank("boss", Text.of("Boss"), 1, Set.of(TribeRank.Right.LEAD), 0, Duration.ZERO, 0);
 api.tribes().register("mymod:kobold", new Ranks(List.of(digger, boss)), TreeKind.standard());
 api.tribes().found("mymod:kobold", "default", 100, 200, answer -> System.out.println(answer));
+api.tribes().peoples().forEach(people -> System.out.println(people.kind() + " for " + people.race()));
+api.tribes().registerPeople("mymod:golem", new TribesApi.People(false));
 api.tribes().camps().forEach(camp -> api.tribes().stop(camp.id()));
 api.tribes().onChange(change -> System.out.println(change.what()));
 api.tribes().camps().forEach(camp -> {
@@ -696,6 +698,8 @@ api.tribes().rule(new CampRule() {
     }
 });
 ```
+
+Every race but the Trork has a kind of its own with no call: `people:` and the race's id, with the built-in ranks and trees. `peoples()` lists those that can be founded, `registerPeople(race, new TribesApi.People(false))` takes a race's away and `new TribesApi.People(true)` gives it back; the later call wins, and closing one takes back what it said. A kind you register for a race takes the generated one's place: change ranks and trees that way, and camps already founded of the generated kind follow yours. The server setting "Race peoples" switches all generated kinds off. Camps of a kind that is off lie dormant and are kept. New land does not found them yet: `found` and the admin command do.
 
 `befriend(player, camp)` ties the player's chosen group to a camp for 20 of their berries, `part(player, camp)` and `untie(camp)` end it, and `of(groupId)` lists a group's camps. `buyWood(player, camp)` lets a member of the tied group with the creatures right buy 10 of the camp's wood for 10 berries while standing in it; the camp keeps 100 trunks, and wood with no room in the bag goes back with its berries. `raid(player, camp)` lets a player at war with that group take 10 wood while standing in the camp with none of its warriors within 16 blocks, once a day for each camp; it is never possible on a village or while camp warriors do not fight in group wars, and it waits for the player's world. `befriend` can wait for the player's world, so do not call it holding the thread of another world. The camp's members count towards the group's creature limit; a group can end up over it (a lowered limit, a returning camp mod, an heir), and nobody is removed. If an admin raises the camps-per-group limit above 1, the camp card seen from far away shows only one of them.
 

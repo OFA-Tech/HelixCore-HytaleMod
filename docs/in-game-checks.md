@@ -273,6 +273,7 @@ Switch on "Camp warriors fight in group wars" (off by default). One group befrie
 
 ## Needs another mod or pack (19)
 
+- Tribes, race peoples (not seen): `/hx-tribe-found --kind=people:helixcore:human` on open flat land makes a camp that works, `/hx-tribe-list` shows it, and switching "Race peoples" off stops its work without removing it; on again it carries on.
 - Tribes: with a pack kind that has `"newLand": true`, `/hx-tribe-found --kind=<id>` makes its camp with its own huts, and walking into new land finds both Trork camps and camps of that kind.
 | Assumed | How to check | If it is wrong |
 |---|---|---|

@@ -1,0 +1,94 @@
+package net.ofatech.helixcore.application.tribe;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import net.ofatech.helixcore.api.TribesApi.People;
+import net.ofatech.helixcore.domain.model.genetics.Race;
+import net.ofatech.helixcore.domain.model.tribe.Ranks;
+import net.ofatech.helixcore.domain.model.tribe.TreeKind;
+import org.junit.jupiter.api.Test;
+
+class CampKindsTest {
+
+    private static final Race KOBOLD = new Race("mymod:kobold", "Kobold", Map.of());
+    private static final String PEOPLE = "people:mymod:kobold";
+
+    private final List<Race> races = new ArrayList<>(List.of(Race.HUMAN, Race.TRORK, KOBOLD));
+    private final AtomicBoolean on = new AtomicBoolean(true);
+    private final CampKinds kinds = new CampKinds();
+
+    {
+        kinds.peoples(id -> races.stream().filter(race -> race.id().equals(id)).findFirst(), () -> races, on::get);
+    }
+
+    @Test
+    void everyRaceButTheTrorkHasAKindOfItsOwnReadAsItIsNow() {
+        assertThat(kinds.peoples())
+                .extracting(people -> people.kind() + " " + people.race())
+                .containsExactly("people:helixcore:human helixcore:human", PEOPLE + " mymod:kobold");
+        assertThat(kinds.has(PEOPLE)).isTrue();
+        assertThat(kinds.race(PEOPLE)).isEqualTo("mymod:kobold");
+        assertThat(kinds.registered(PEOPLE)).contains(Ranks.standard());
+        assertThat(kinds.trees(PEOPLE)).isEqualTo(TreeKind.standard());
+        assertThat(kinds.raceOf(PEOPLE)).map(Race::name).contains("Kobold");
+        assertThat(kinds.raceOf(CampKinds.TRORK)).isEmpty();
+        assertThat(kinds.has("people:helixcore:trork")).isFalse();
+        assertThat(kinds.onNewLand()).containsExactly(CampKinds.TRORK);
+
+        races.remove(KOBOLD);
+
+        assertThat(kinds.has(PEOPLE)).isFalse();
+        assertThat(kinds.registered(PEOPLE)).isEmpty();
+    }
+
+    @Test
+    void switchedOffNoRaceHasAGeneratedKind() {
+        on.set(false);
+
+        assertThat(kinds.peoples()).isEmpty();
+        assertThat(kinds.has(PEOPLE)).isFalse();
+        assertThat(kinds.has(CampKinds.TRORK)).isTrue();
+    }
+
+    @Test
+    void aKindMadeByHandForARaceTakesOverAndItsCampsCarryOn() {
+        Ranks own = Ranks.standard().town();
+
+        var made = kinds.register("mymod:kobold-camp", own, List.of(), "mymod:kobold");
+
+        assertThat(kinds.peoples()).noneMatch(people -> people.race().equals("mymod:kobold"));
+        assertThat(kinds.has(PEOPLE)).isTrue();
+        assertThat(kinds.ranks(PEOPLE)).isEqualTo(own);
+        assertThat(kinds.trees(PEOPLE)).isEmpty();
+        made.close();
+        assertThat(kinds.ranks(PEOPLE)).isEqualTo(Ranks.standard());
+    }
+
+    @Test
+    void aModTakesARacesKindAwayAndTheLatestSayWins() {
+        var off = kinds.registerPeople("mymod:kobold", new People(false));
+        assertThat(kinds.has(PEOPLE)).isFalse();
+
+        var onAgain = kinds.registerPeople("mymod:kobold", new People(true));
+        off.close();
+        assertThat(kinds.has(PEOPLE)).isTrue();
+
+        kinds.registerPeople("mymod:kobold", new People(false));
+        onAgain.close();
+        assertThat(kinds.has(PEOPLE)).isFalse();
+    }
+
+    @Test
+    void theGeneratedIdsAreHelixCoresOwn() {
+        assertThatThrownBy(() -> kinds.register(PEOPLE, Ranks.standard(), List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> kinds.replace(PEOPLE, Ranks.standard(), List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(kinds.newLand(PEOPLE, true)).isFalse();
+    }
+}

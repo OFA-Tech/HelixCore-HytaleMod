@@ -62,6 +62,13 @@ class TribeSettingsTest {
     }
 
     @Test
+    void everyRaceHasAPeopleUntilAnAdminSwitchesThatOff() {
+        assertThat(settings.peoples()).isTrue();
+        values.put("helixcore:tribes-race-peoples", false);
+        assertThat(settings.peoples()).isFalse();
+    }
+
+    @Test
     void townsAreOnUntilAnAdminSwitchesThemOff() {
         assertThat(settings.towns()).isTrue();
         values.put("helixcore:tribes-towns", false);

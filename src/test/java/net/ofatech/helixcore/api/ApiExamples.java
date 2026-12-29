@@ -245,6 +245,8 @@ final class ApiExamples {
         TribeRank boss = new TribeRank("boss", Text.of("Boss"), 1, Set.of(TribeRank.Right.LEAD), 0, Duration.ZERO, 0);
         api.tribes().register("mymod:kobold", new Ranks(List.of(digger, boss)), TreeKind.standard());
         api.tribes().found("mymod:kobold", "default", 100, 200, answer -> System.out.println(answer));
+        api.tribes().peoples().forEach(people -> System.out.println(people.kind() + " for " + people.race()));
+        api.tribes().registerPeople("mymod:golem", new TribesApi.People(false));
         api.tribes().camps().forEach(camp -> api.tribes().stop(camp.id()));
         api.tribes().onChange(change -> System.out.println(change.what()));
         api.tribes().camps().forEach(camp -> {

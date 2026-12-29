@@ -298,6 +298,21 @@ class FoundingTest {
     }
 
     @Test
+    void anAdminFoundsTheCampOfARacesPeople() {
+        var kobold = new net.ofatech.helixcore.domain.model.genetics.Race("mymod:kobold", "Kobold", java.util.Map.of());
+        kinds.peoples(id -> java.util.Optional.of(kobold), () -> List.of(kobold), () -> true);
+        Founding founding = founding();
+
+        founding.foundHere("people:mymod:kobold", WORLD, 0, 0, answer -> {});
+        founding.attempt(WORLD);
+
+        assertThat(camps).singleElement().satisfies(camp -> {
+            assertThat(camp.kind()).isEqualTo("people:mymod:kobold");
+            assertThat(camp.race()).isEqualTo("mymod:kobold");
+        });
+    }
+
+    @Test
     void theSameLandNeverFoundsTwice() {
         Founding founding = generated();
         founding.attempt(WORLD);

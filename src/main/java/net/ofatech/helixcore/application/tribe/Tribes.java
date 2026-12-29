@@ -73,6 +73,16 @@ public final class Tribes implements TribesApi {
     }
 
     @Override
+    public Subscription registerPeople(String race, People people) {
+        return kinds.registerPeople(race, people);
+    }
+
+    @Override
+    public List<PeopleKind> peoples() {
+        return kinds.peoples();
+    }
+
+    @Override
     public Subscription registerLook(String race, String role, String prefab, String from) {
         return looks.register(race, role, prefab, from);
     }

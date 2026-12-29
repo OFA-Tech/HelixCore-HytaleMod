@@ -154,6 +154,10 @@ public final class GeneticsService implements GeneticsApi, AppearanceApi {
         triggers.add(Guard.notNull(trigger, "trigger"));
     }
 
+    public Optional<Race> race(String id) {
+        return Optional.ofNullable(races.get(id));
+    }
+
     @Override
     public List<Race> races() {
         return races.values().stream()
