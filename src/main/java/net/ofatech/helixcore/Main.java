@@ -264,6 +264,9 @@ public final class Main extends JavaPlugin {
                     HytalePlayers::words,
                     player -> groupsAtStop == null ? "" : groupsAtStop.selectedId(player));
     private SummonService summonsAtStop;
+    // The model a camp member's race gives; the camps are set up apart from the bodies that wear it.
+    private volatile java.util.function.Function<java.util.UUID, java.util.Optional<String>> raceBody =
+            member -> java.util.Optional.empty();
     // The group that befriended a camp; the camps are set up after the rules that ask.
     private volatile java.util.function.Function<java.util.UUID, java.util.Optional<String>> campTies =
             camp -> java.util.Optional.empty();
@@ -343,6 +346,16 @@ public final class Main extends JavaPlugin {
                 () -> com.hypixel.hytale.server.core.HytaleServer.get().isBooted());
         looks.aptitudes(race -> genetics.gifts(race, java.util.Map.of()), powers::combined);
         kinds.peoples(genetics::race, genetics::races, rules::peoples);
+        looks.people(race -> genetics.race(race).isPresent());
+        raceBody = member -> camps.load().stream()
+                .filter(camp -> camp.members().stream().anyMatch(one -> one.id().equals(member)))
+                .findFirst()
+                .flatMap(camp -> genetics.gifts(camp.race(), java.util.Map.of()).gives().stream()
+                        .filter(net.ofatech.helixcore.domain.model.power.Contribution.Look.class::isInstance)
+                        .map(net.ofatech.helixcore.domain.model.power.Contribution.Look.class::cast)
+                        .filter(look -> look.feature().equals("model"))
+                        .map(net.ofatech.helixcore.domain.model.power.Contribution.Look::value)
+                        .reduce((first, last) -> last));
         CampTrees trees = new CampTrees(
                 HytaleBlocks::block,
                 HytaleLand::top,
@@ -3052,6 +3065,9 @@ public final class Main extends JavaPlugin {
                 actors,
                 line -> getLogger().at(Level.INFO).log("%s", line));
         ticks.put("riders", adopted::riders);
+        getEntityStoreRegistry()
+                .registerSystem(new net.ofatech.helixcore.infrastructure.platforms.hytale.HytalePeople(
+                        getEntityStoreRegistry(), summonWorld, member -> raceBody.apply(member), errors));
         summons.wild(
                 adopted,
                 body -> homes.isResident(body)

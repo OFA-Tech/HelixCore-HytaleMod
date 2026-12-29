@@ -61,6 +61,7 @@ public final class CampLooks {
     private final Set<String> noBody = ConcurrentHashMap.newKeySet();
     private final Set<String> noHut = ConcurrentHashMap.newKeySet();
     private volatile ToDoubleFunction<String> aptitude = race -> 1;
+    private volatile Predicate<String> people = race -> false;
     // Misses too: camps ask on every turn and on every block placed.
     private final Map<String, Optional<List<Piece>>> designs = new ConcurrentHashMap<>();
     private final BooleanSupplier booted;
@@ -117,18 +118,30 @@ public final class CampLooks {
     public String role(String race) {
         Look look = looks.get(race);
         if (look == null || look.role == null) {
-            return TribeRules.MEMBER_ROLE;
+            return usual(race);
         }
         if (hasRole.test(look.role)) {
             return look.role;
         }
         if (booted.getAsBoolean() && noBody.add(race)) {
             errors.accept(
-                    "Camps of " + race + " keep the Trork body: " + look.from + " names a role the game does not have, "
+                    "Camps of " + race + " keep their usual body: " + look.from
+                            + " names a role the game does not have, "
                             + look.role,
                     null);
         }
-        return TribeRules.MEMBER_ROLE;
+        return usual(race);
+    }
+
+    /** Which races' camps are made of people, not Trorks, when they have no role of their own. */
+    public void people(Predicate<String> races) {
+        people = races;
+    }
+
+    private String usual(String race) {
+        return !race.equals(CampKinds.TRORK) && people.test(race) && hasRole.test(PersonLook.ROLE)
+                ? PersonLook.ROLE
+                : TribeRules.MEMBER_ROLE;
     }
 
     /** The prefab a hut planned now is saved and built with. */

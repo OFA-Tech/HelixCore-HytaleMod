@@ -1,0 +1,201 @@
+package net.ofatech.helixcore.infrastructure.platforms.hytale;
+
+import com.hypixel.hytale.codec.Codec;
+import com.hypixel.hytale.codec.KeyedCodec;
+import com.hypixel.hytale.codec.builder.BuilderCodec;
+import com.hypixel.hytale.component.AddReason;
+import com.hypixel.hytale.component.CommandBuffer;
+import com.hypixel.hytale.component.Component;
+import com.hypixel.hytale.component.ComponentRegistryProxy;
+import com.hypixel.hytale.component.ComponentType;
+import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.component.RemoveReason;
+import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.component.query.Query;
+import com.hypixel.hytale.component.system.RefSystem;
+import com.hypixel.hytale.protocol.PlayerSkin;
+import com.hypixel.hytale.server.core.asset.type.model.config.Model;
+import com.hypixel.hytale.server.core.asset.type.model.config.ModelAsset;
+import com.hypixel.hytale.server.core.cosmetics.CosmeticsModule;
+import com.hypixel.hytale.server.core.entity.UUIDComponent;
+import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
+import com.hypixel.hytale.server.core.modules.entity.component.PersistentModel;
+import com.hypixel.hytale.server.core.modules.entity.player.PlayerSkinComponent;
+import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import com.hypixel.hytale.server.npc.NPCPlugin;
+import com.hypixel.hytale.server.npc.components.NPCComponent;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.Random;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
+import javax.annotation.Nonnull;
+import net.ofatech.helixcore.application.tribe.PersonLook;
+
+/**
+ * Gives the body of a race's person its look, when it spawns and each time it loads. Read from the game's code and
+ * not seen working.
+ */
+public final class HytalePeople extends RefSystem<EntityStore> {
+
+    private static final String PLAYER = "Player";
+
+    private final ComponentType<EntityStore, Saved> saved;
+    private final ComponentType<EntityStore, HytaleSummons.Mark> mark;
+    private final Function<UUID, Optional<String>> raceBody;
+    private final BiConsumer<String, Throwable> errors;
+    private final PersonLook looks;
+
+    /** @param raceBody the model the race of this camp member gives, if it gives one */
+    public HytalePeople(
+            ComponentRegistryProxy<EntityStore> registry,
+            HytaleSummons summons,
+            Function<UUID, Optional<String>> raceBody,
+            BiConsumer<String, Throwable> errors) {
+        saved = registry.registerComponent(Saved.class, "HelixCore_PersonLook", Saved.CODEC);
+        mark = summons.mark();
+        this.raceBody = raceBody;
+        this.errors = errors;
+        looks = new PersonLook(() -> errors.accept(
+                "A saved look of a camp member could not be used; a new one is made",
+                new IllegalStateException("saved look")));
+    }
+
+    @Nonnull
+    @Override
+    public Query<EntityStore> getQuery() {
+        return NPCComponent.getComponentType();
+    }
+
+    @Override
+    public void onEntityAdded(
+            @Nonnull Ref<EntityStore> ref,
+            @Nonnull AddReason reason,
+            @Nonnull Store<EntityStore> store,
+            @Nonnull CommandBuffer<EntityStore> commands) {
+        NPCComponent npc = commands.getComponent(ref, NPCComponent.getComponentType());
+        ModelComponent body = commands.getComponent(ref, ModelComponent.getComponentType());
+        if (npc == null
+                || body == null
+                || npc.getRoleIndex() != NPCPlugin.get().getIndex(PersonLook.ROLE)
+                // A body of the race's own model is saved by the game.
+                || !PLAYER.equals(body.getModel().getModelAssetId())) {
+            return;
+        }
+        try {
+            HytaleSummons.Mark member = commands.getComponent(ref, mark);
+            UUIDComponent id = commands.getComponent(ref, UUIDComponent.getComponentType());
+            // The member's own id seeds the look, so a body made again keeps the face.
+            UUID seed = member != null && member.record != null
+                    ? member.record
+                    : id != null ? id.getUuid() : UUID.randomUUID();
+            Saved kept = commands.getComponent(ref, saved);
+            Model model = member == null || member.record == null || kept != null ? null : modelOf(member.record);
+            if (model != null) {
+                commands.putComponent(ref, ModelComponent.getComponentType(), new ModelComponent(model));
+                commands.putComponent(
+                        ref, PersistentModel.getComponentType(), new PersistentModel(model.toReference()));
+                return;
+            }
+            var look = looks.restore(
+                    kept == null ? null : kept.skin,
+                    HytalePeople::skin,
+                    () -> parts(CosmeticsModule.get()
+                            .generateRandomSkin(
+                                    new Random(seed.getMostSignificantBits() ^ seed.getLeastSignificantBits()))));
+            commands.putComponent(ref, PlayerSkinComponent.getComponentType(), new PlayerSkinComponent(look.skin()));
+            if (look.save() != null) {
+                Saved next = new Saved();
+                next.skin = look.save();
+                commands.putComponent(ref, saved, next);
+            }
+        } catch (RuntimeException e) {
+            errors.accept("Could not give a camp member its look", e);
+        }
+    }
+
+    @Override
+    public void onEntityRemove(
+            @Nonnull Ref<EntityStore> ref,
+            @Nonnull RemoveReason reason,
+            @Nonnull Store<EntityStore> store,
+            @Nonnull CommandBuffer<EntityStore> commands) {}
+
+    // Null when the race gives no body, or one a person cannot wear: it then looks like a player.
+    private Model modelOf(UUID record) {
+        String wanted = raceBody.apply(record).orElse(null);
+        if (wanted == null || wanted.equals(PLAYER)) {
+            return null;
+        }
+        ModelAsset asset = ModelAsset.getAssetMap().getAsset(wanted);
+        // The role moves like a player, so only a model made from the player's can wear it.
+        if (asset == null || !ModelAsset.getAssetMap().getChildren(PLAYER).contains(wanted)) {
+            return null;
+        }
+        return Model.createUnitScaleModel(asset);
+    }
+
+    private static List<Field> fields() {
+        return Arrays.stream(PlayerSkin.class.getFields())
+                .filter(field -> field.getType() == String.class && !Modifier.isStatic(field.getModifiers()))
+                // The saved order must not depend on the order the game declares them in.
+                .sorted(Comparator.comparing(Field::getName))
+                .toList();
+    }
+
+    private static List<String> parts(PlayerSkin skin) {
+        List<String> parts = new ArrayList<>();
+        try {
+            for (Field field : fields()) {
+                parts.add((String) field.get(skin));
+            }
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
+        return parts;
+    }
+
+    private static Optional<PlayerSkin> skin(List<String> parts) {
+        PlayerSkin skin = new PlayerSkin();
+        try {
+            List<Field> fields = fields();
+            for (int i = 0; i < fields.size(); i++) {
+                fields.get(i).set(skin, parts.get(i));
+            }
+            CosmeticsModule.get().validateSkin(skin);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        } catch (CosmeticsModule.InvalidSkinException e) {
+            return Optional.empty();
+        }
+        return Optional.of(skin);
+    }
+
+    /** The skin saved with a person's body. */
+    public static final class Saved implements Component<EntityStore> {
+
+        static final BuilderCodec<Saved> CODEC = BuilderCodec.builder(Saved.class, Saved::new)
+                .append(
+                        new KeyedCodec<>("SkinParts", Codec.STRING),
+                        (saved, value) -> saved.skin = value,
+                        saved -> saved.skin)
+                .add()
+                .build();
+
+        private String skin = "";
+
+        @Nonnull
+        @Override
+        public Component<EntityStore> clone() {
+            Saved copy = new Saved();
+            copy.skin = skin;
+            return copy;
+        }
+    }
+}

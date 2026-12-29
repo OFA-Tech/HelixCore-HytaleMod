@@ -1,0 +1,20 @@
+{
+  "Type": "Variant",
+  "Reference": "Template_Intelligent",
+  "Modify": {
+    "MaxHealth": 42,
+    "DropList": "Empty",
+    "Appearance": "Player",
+    "Weapons": [],
+    "OffHand": [],
+    "DefaultPlayerAttitude": "Neutral",
+    "MaxSpeed": 7,
+    "NameTranslationKey": { "Compute": "NameTranslationKey" }
+  },
+  "Parameters": {
+    "NameTranslationKey": {
+      "Value": "server.npcRoles.HelixCore_Person.name",
+      "Description": "Translation key for NPC name display"
+    }
+  }
+}

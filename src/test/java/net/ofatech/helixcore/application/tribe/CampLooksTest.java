@@ -90,6 +90,18 @@ class CampLooksTest {
     }
 
     @Test
+    void aRaceWithNoRoleOfItsOwnIsMadeOfPeopleAndTheTrorkIsNot() {
+        roles.add(PersonLook.ROLE);
+        looks.people(race -> true);
+
+        assertThat(looks.role(KOBOLD)).isEqualTo(PersonLook.ROLE);
+        assertThat(looks.role(CampKinds.TRORK)).isEqualTo("Trork_Unarmed");
+
+        looks.register(KOBOLD, BODY, null, "kobolds.json");
+        assertThat(looks.role(KOBOLD)).isEqualTo(BODY);
+    }
+
+    @Test
     void aBodyOrPrefabTheGameLacksIsReportedOnceWithItsPackAndFallsBack() {
         looks.register(KOBOLD, "Nope", "Nope.prefab.json", "kobolds.json");
 
