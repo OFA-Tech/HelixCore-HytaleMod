@@ -25,7 +25,7 @@ public final class CampKinds {
 
     public static final String TRORK = "trork";
 
-    private static final String PEOPLE = "people" + ':';
+    static final String PEOPLE = "people" + ':';
 
     // Compared by identity, so closing a replaced registration leaves the newer one, equal or not.
     private static final class Kind {

@@ -53,6 +53,7 @@ public final class Surveyor {
         private boolean flat = true;
         private boolean water;
         private int trees;
+        private boolean rough;
         private final Set<BlockSpot> seen = new HashSet<>();
         private TreeScan scan;
         private final List<Plant> plants = new ArrayList<>();
@@ -134,16 +135,22 @@ public final class Surveyor {
 
     /** As {@link #survey(String, int, int)}, for huts that reach this far from their plot's middle. */
     public synchronized Optional<TribeLand.Survey> survey(String world, int x, int z, int reach) {
+        return survey(world, x, z, reach, false);
+    }
+
+    /** A rough look takes ground a block higher or lower as flat, and counts no trees. */
+    public synchronized Optional<TribeLand.Survey> survey(String world, int x, int z, int reach, boolean rough) {
         if (claimsUnreadable.getAsBoolean()) {
             return Optional.empty();
         }
         BlockSpot spot = new BlockSpot(world, x, 0, z);
         Look begun = surveys.get(spot);
-        if (begun != null && begun.reach != 0 && begun.reach != reach) {
+        if (begun != null && begun.reach != 0 && (begun.reach != reach || begun.rough != rough)) {
             surveys.remove(spot);
         }
         return slice(surveys, spot, look -> {
             look.reach = reach;
+            look.rough = rough;
             return survey(look, world, x, z);
         });
     }
@@ -220,9 +227,10 @@ public final class Surveyor {
             }
             judge(look, column);
         }
+        int needed = look.rough ? 0 : enough.getAsInt();
         if (look.soil && look.flat && !look.water) {
             List<int[]> around = ring();
-            for (; look.next - plots.size() < around.size() && look.trees < enough.getAsInt(); look.next++) {
+            for (; look.next - plots.size() < around.size() && look.trees < needed; look.next++) {
                 int[] at = around.get(look.next - plots.size());
                 if (!tree(look, world, x + at[0], z + at[1])) {
                     return Optional.empty();
@@ -230,11 +238,7 @@ public final class Surveyor {
             }
             // The plots once more: a player may have built on them while the trees were looked for.
             for (;
-                    look.trees >= enough.getAsInt()
-                            && look.checked < plots.size()
-                            && look.soil
-                            && look.flat
-                            && !look.water;
+                    look.trees >= needed && look.checked < plots.size() && look.soil && look.flat && !look.water;
                     look.checked++) {
                 int[] at = plots.get(look.checked);
                 Columns.Column column = column(world, x + at[0], z + at[1]);
@@ -249,7 +253,7 @@ public final class Surveyor {
 
     private static void judge(Look look, Columns.Column column) {
         look.soil = column.soil().startsWith("Soil_") && !column.placed();
-        look.flat = column.ground() == look.level;
+        look.flat = Math.abs(column.ground() - look.level) <= (look.rough ? 1 : 0);
         look.water = column.above().equals("Fluid");
     }
 

@@ -151,7 +151,8 @@ class PackTribesTest {
 
     @Test
     void aPackNamesWhereARacesPeopleIsAtHomeOrThatItHasNone() {
-        kinds.peoples(id -> Optional.empty(), () -> List.of(new Race("mypack:kobold", "Kobold", Map.of())), () -> true);
+        Race kobold = new Race("mypack:kobold", "Kobold", Map.of());
+        kinds.peoples(id -> Optional.of(kobold), () -> List.of(kobold), () -> true);
 
         packs.load("home.json", "{\"campRaces\": [{\"id\": \"mypack:kobold\", \"home\": [\"mt:mars\"]}]}");
         assertThat(kinds.tribes())

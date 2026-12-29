@@ -912,9 +912,6 @@ class FoundingTest {
         rules = TribeRules.standard().withWorlds(Set.of("other"));
         assertThat(asked(10)).isEqualTo(FoundingAnswer.WORLD);
         rules = TribeRules.standard();
-        spawnX = 10;
-        assertThat(asked(10)).isEqualTo(FoundingAnswer.SPAWN);
-        spawnX = 100_000;
         rules = rules.withCampLimit(0);
         assertThat(asked(10)).isEqualTo(FoundingAnswer.LIMIT);
         rules = TribeRules.standard();
@@ -937,6 +934,37 @@ class FoundingTest {
         assertThat(asked(10)).isEqualTo(FoundingAnswer.NOT_SAVED);
         assertThat(camps).isEmpty();
         assertThat(reserved).isEmpty();
+    }
+
+    @Test
+    void aSpotThatWillNotDoIsLeftForANearbyOneAndTheAdminIsToldWhere() {
+        spawnX = 10;
+        List<BlockSpot> settled = new ArrayList<>();
+        Founding founding = founding();
+
+        founding.foundNear(CampKinds.TRORK, WORLD, 10, 10, (result, at) -> settled.add(at));
+        founding.attempt(WORLD);
+
+        long away = settled.getFirst().x() - 10L;
+        long aside = settled.getFirst().z();
+        assertThat(away * away + aside * aside).isGreaterThanOrEqualTo((long) rules.spawnGap() * rules.spawnGap());
+        assertThat(Math.hypot(settled.getFirst().x() - 10, settled.getFirst().z() - 10))
+                .isLessThanOrEqualTo(Founding.NEARBY);
+        assertThat(camps)
+                .singleElement()
+                .satisfies(camp -> assertThat(camp.centre()).isEqualTo(settled.getFirst()));
+    }
+
+    @Test
+    void aRacesTribeNeedsNoTreesButAWildCampDoes() {
+        survey = new TribeLand.Survey(70, true, true, false, 0);
+        Founding founding = founding();
+
+        assertThat(asked(10)).isEqualTo(FoundingAnswer.TREES);
+        founding.owe(CampKinds.TRORK, WORLD, 10, 10, answers::add);
+        founding.attempt(WORLD);
+
+        assertThat(answers).containsExactly(FoundingAnswer.TREES, FoundingAnswer.FOUNDED);
     }
 
     @Test

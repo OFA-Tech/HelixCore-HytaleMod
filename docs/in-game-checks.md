@@ -305,6 +305,7 @@ Switch on "Camp warriors fight in group wars" (off by default). One group befrie
   them and nobody who speaks them has read them.
 - Tribes, camp pass: with the largest camps (2 huts, 32 members) on loaded land, one tick's camp pass stays under
   1 ms with real block reads and body spawns.
+- Tribes: `/hx-tribe-found --kind=people:helixcore:human` on slightly uneven or treeless land settles within 64 blocks and says where; huts on a one-block step do not look broken.
 - Tribes: `/hx-tribe-found` on open, flat land with trees answers with a notice a moment later and the camp stands at your feet; pressed twice quickly it makes one camp.
 - Tribes, camp races: a pack with `campRaces` naming its own role and a prefab from its own asset pack gives its camp that body and that hut. Remove the pack and restart: the members stand as Trorks, none counted dead, no drops, no kill credit; its huts are left alone and nothing is cut or built until the pack is back. Restart with the pack: bodies and huts are its own from the first look, with no Trork in between.
 - Block changes by powers: in another player's claim a construct places nothing and says why, and breaking flight breaks nothing; in open land a large construct appears whole within a second and vanishes on time; flight through solid rock does not get the flier stuck, and the drops fall as before.

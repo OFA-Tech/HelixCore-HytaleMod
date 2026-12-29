@@ -49,6 +49,13 @@ public final class Founding {
     private static final Duration LOOK_FOR = Duration.ofMinutes(1);
     private static final Duration OWED_FOR = Duration.ofSeconds(20);
 
+    // How far from the spot asked for a camp may settle, and the step between the spots tried.
+    static final int NEARBY = 64;
+    private static final int STRIDE = 8;
+    private static final List<int[]> OFFSETS = Surveyor.ring(NEARBY / STRIDE).stream()
+            .map(spot -> new int[] {spot[0] * STRIDE, spot[1] * STRIDE})
+            .toList();
+
     // At most one a world.
     private final Map<String, Request> asked = new ConcurrentHashMap<>();
 
@@ -132,7 +139,37 @@ public final class Founding {
         cells = store.load().orElse(null);
     }
 
-    private record Request(String kind, int x, int z, Instant until, boolean owed, Consumer<FoundingAnswer> answer) {}
+    // A look at the spots around the one asked for, nearest first. Changed only while founding's lock is held.
+    private static final class Request {
+        private final String kind;
+        private final int x;
+        private final int z;
+        private final Instant until;
+        private final boolean owed;
+        private final BiConsumer<FoundingAnswer, BlockSpot> answer;
+        private int next;
+        private FoundingAnswer first;
+        private BlockSpot settled;
+
+        private Request(
+                String kind, int x, int z, Instant until, boolean owed, BiConsumer<FoundingAnswer, BlockSpot> answer) {
+            this.kind = kind;
+            this.x = x;
+            this.z = z;
+            this.until = until;
+            this.owed = owed;
+            this.answer = answer;
+        }
+
+        private Cells.Waiting spot(String world) {
+            return new Cells.Waiting(world, x + OFFSETS.get(next)[0], z + OFFSETS.get(next)[1], List.of());
+        }
+
+        // A race's tribe takes rougher land than a wild camp: a step of one block, and no trees.
+        private boolean rough() {
+            return owed || kind.startsWith(CampKinds.PEOPLE);
+        }
+    }
 
     /**
      * An admin's wish for a camp on land of any age. The next attempts look at it and answer, on the world's thread.
@@ -144,6 +181,11 @@ public final class Founding {
     }
 
     public boolean foundHere(String kind, String world, int x, int z, Consumer<FoundingAnswer> answer) {
+        return foundNear(kind, world, x, z, (result, settled) -> answer.accept(result));
+    }
+
+    /** As {@link #foundHere}, also telling where the camp settled: null when none was founded. */
+    public boolean foundNear(String kind, String world, int x, int z, BiConsumer<FoundingAnswer, BlockSpot> answer) {
         return asked.putIfAbsent(world, new Request(kind, x, z, time.instant().plus(LOOK_FOR), false, answer)) == null;
     }
 
@@ -155,12 +197,11 @@ public final class Founding {
     public synchronized boolean owe(String kind, String world, int x, int z, Consumer<FoundingAnswer> answer) {
         Instant now = time.instant();
         // A world that stopped ticking keeps its request: it must not block the others for ever.
-        owed.values().removeIf(request -> !now.isBefore(request.until().plus(LOOK_FOR)));
-        if (owed.containsKey(world)
-                || owed.values().stream().anyMatch(other -> other.kind().equals(kind))) {
+        owed.values().removeIf(request -> !now.isBefore(request.until.plus(LOOK_FOR)));
+        if (owed.containsKey(world) || owed.values().stream().anyMatch(other -> other.kind.equals(kind))) {
             return false;
         }
-        owed.put(world, new Request(kind, x, z, now.plus(OWED_FOR), true, answer));
+        owed.put(world, new Request(kind, x, z, now.plus(OWED_FOR), true, (result, settled) -> answer.accept(result)));
         return true;
     }
 
@@ -287,14 +328,14 @@ public final class Founding {
         Optional<FoundingAnswer> result;
         try {
             result = judge(world, request);
-            if (result.isEmpty() && !time.instant().isBefore(request.until())) {
-                land.forget(world, request.x(), request.z());
-                result = Optional.of(FoundingAnswer.UNREADABLE);
+            if (result.isEmpty() && !time.instant().isBefore(request.until)) {
+                forget(world, request);
+                result = Optional.of(request.first != null ? request.first : FoundingAnswer.UNREADABLE);
             }
         } catch (Exception | LinkageError e) {
             // A request left standing would fail again every tick and keep the waiting cells from their turns.
             errors.accept("Could not found a camp that was asked for in " + world, e);
-            land.forget(world, request.x(), request.z());
+            forget(world, request);
             result = Optional.of(FoundingAnswer.UNREADABLE);
         }
         if (result.isEmpty()) {
@@ -304,7 +345,7 @@ public final class Founding {
         FoundingAnswer told = result.get();
         return () -> {
             try {
-                request.answer().accept(told);
+                request.answer.accept(told, request.settled);
             } catch (Exception | LinkageError e) {
                 errors.accept("Could not tell how founding a camp ended", e);
             }
@@ -334,46 +375,61 @@ public final class Founding {
         if (spawns.isEmpty()) {
             return Optional.empty();
         }
-        Cells.Waiting here = new Cells.Waiting(world, request.x(), request.z(), List.of());
         List<Camp> others = new ArrayList<>(camps.load());
-        if (spawns.stream().anyMatch(spawn -> near(spawn, here, now.spawnGap()))) {
-            return Optional.of(FoundingAnswer.SPAWN);
-        }
-        if (request.owed()) {
+        if (request.owed) {
             // Another may have been founded since the look began.
-            String race = kinds.race(request.kind());
+            String race = kinds.race(request.kind);
             if (others.stream().anyMatch(camp -> camp.race().equals(race))) {
                 return Optional.of(FoundingAnswer.NEAR_CAMP);
             }
         } else if (founded(others) >= now.campLimit()) {
             return Optional.of(FoundingAnswer.LIMIT);
         }
-        if (others.stream()
-                .anyMatch(camp -> camp.centre().world().equals(world) && near(camp.centre(), here, now.apart()))) {
-            return Optional.of(FoundingAnswer.NEAR_CAMP);
+        for (; request.next < OFFSETS.size(); request.next++) {
+            Cells.Waiting here = request.spot(world);
+            FoundingAnswer no = null;
+            BlockSpot centre = null;
+            if (spawns.stream().anyMatch(spawn -> near(spawn, here, now.spawnGap()))) {
+                no = FoundingAnswer.SPAWN;
+            } else if (others.stream()
+                    .anyMatch(camp -> camp.centre().world().equals(world) && near(camp.centre(), here, now.apart()))) {
+                no = FoundingAnswer.NEAR_CAMP;
+            } else {
+                Optional<TribeLand.Survey> survey =
+                        land.survey(world, here.x(), here.z(), reach(request.kind), request.rough());
+                if (survey.isPresent()) {
+                    TribeLand.Survey ground = survey.get();
+                    no = unfit(ground, now, request.rough()).orElse(null);
+                    centre = new BlockSpot(world, here.x(), ground.y(), here.z());
+                } else if (land.stuck(world, here.x(), here.z())) {
+                    no = FoundingAnswer.UNREADABLE;
+                } else {
+                    return Optional.empty();
+                }
+            }
+            if (no == null) {
+                Optional<Boolean> claimed = land.claimed(centre, TribeRules.CLAIM_MARGIN);
+                if (claimed.isEmpty()) {
+                    return Optional.empty();
+                }
+                if (!claimed.get()) {
+                    return raise(world, request, now, here, centre, others);
+                }
+                no = FoundingAnswer.CLAIM;
+            }
+            // What is told when no spot will do is what was wrong with the one asked for.
+            request.first = request.first == null ? no : request.first;
         }
-        Optional<TribeLand.Survey> survey = land.survey(world, here.x(), here.z(), reach(request.kind()));
-        if (survey.isEmpty()) {
-            return land.stuck(world, here.x(), here.z()) ? Optional.of(FoundingAnswer.UNREADABLE) : Optional.empty();
-        }
-        TribeLand.Survey ground = survey.get();
-        Optional<FoundingAnswer> unfit = unfit(ground, now);
-        if (unfit.isPresent()) {
-            return unfit;
-        }
-        BlockSpot centre = new BlockSpot(world, here.x(), ground.y(), here.z());
-        Optional<Boolean> claimed = land.claimed(centre, TribeRules.CLAIM_MARGIN);
-        if (claimed.isEmpty()) {
-            return Optional.empty();
-        }
-        if (claimed.get()) {
-            return Optional.of(FoundingAnswer.CLAIM);
-        }
-        Optional<Boolean> allowed = mods.founding(request.kind(), centre);
+        return Optional.of(request.first);
+    }
+
+    private Optional<FoundingAnswer> raise(
+            String world, Request request, TribeRules now, Cells.Waiting here, BlockSpot centre, List<Camp> others) {
+        Optional<Boolean> allowed = mods.founding(request.kind, centre);
         if (!allowed.orElse(false)) {
             return Optional.of(allowed.isPresent() ? FoundingAnswer.REFUSED : FoundingAnswer.CHECK_FAILED);
         }
-        Optional<Ranks> ranks = kinds.registered(request.kind());
+        Optional<Ranks> ranks = kinds.registered(request.kind);
         if (ranks.isEmpty()) {
             return Optional.of(FoundingAnswer.KIND_GONE);
         }
@@ -389,15 +445,23 @@ public final class Founding {
         Cells before = cells;
         try {
             // Old land has no list of wild plants: the camp builds into air only.
-            return Optional.of(
-                    found(request.kind(), ranks.get(), around, centre, room.get(), List.of(), others)
-                            ? FoundingAnswer.FOUNDED
-                            : FoundingAnswer.NOT_SAVED);
+            if (!found(request.kind, ranks.get(), around, centre, room.get(), List.of(), others)) {
+                return Optional.of(FoundingAnswer.NOT_SAVED);
+            }
+            request.settled = centre;
+            return Optional.of(FoundingAnswer.FOUNDED);
         } catch (Exception | LinkageError e) {
             cells = before;
             unsaved = true;
             takeDown(room.get(), e);
             throw e;
+        }
+    }
+
+    private void forget(String world, Request request) {
+        if (request.next < OFFSETS.size()) {
+            Cells.Waiting here = request.spot(world);
+            land.forget(world, here.x(), here.z());
         }
     }
 
@@ -416,7 +480,7 @@ public final class Founding {
         }
     }
 
-    private static Optional<FoundingAnswer> unfit(TribeLand.Survey ground, TribeRules now) {
+    private static Optional<FoundingAnswer> unfit(TribeLand.Survey ground, TribeRules now, boolean rough) {
         if (ground.water()) {
             return Optional.of(FoundingAnswer.WATER);
         }
@@ -426,7 +490,7 @@ public final class Founding {
         if (!ground.flat()) {
             return Optional.of(FoundingAnswer.FLAT);
         }
-        return ground.trees() < now.trees() ? Optional.of(FoundingAnswer.TREES) : Optional.empty();
+        return !rough && ground.trees() < now.trees() ? Optional.of(FoundingAnswer.TREES) : Optional.empty();
     }
 
     private void turns(String world) {
@@ -552,7 +616,7 @@ public final class Founding {
             return land.stuck(world, waiting.x(), waiting.z());
         }
         TribeLand.Survey ground = survey.get();
-        if (unfit(ground, now).isPresent()) {
+        if (unfit(ground, now, false).isPresent()) {
             refused.add(key);
             return true;
         }

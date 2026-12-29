@@ -1469,6 +1469,7 @@ tribe.here_gone_title = Camp
 tribe.here_gone = You are no longer in a camp.
 tribe.found_done = A Trork camp now stands there.
 tribe.found_done_other = A camp now stands there.
+tribe.found_at = It is at {x} {y} {z}.
 tribe.found_kind = There is no kind of camp {kind}.
 tribe.found_stopped = Tribe progress is stopped on this server.
 tribe.found_world = Camps are not allowed in this world.

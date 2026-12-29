@@ -102,18 +102,26 @@ public final class CampCommands {
             return say(admin, Text.key("helixcore.tribe.found_nowhere", "You are in no world."));
         }
         Home.Spot spot = at.get();
-        boolean taken = founding.foundHere(
-                asked,
-                spot.world(),
-                (int) Math.floor(spot.x()),
-                (int) Math.floor(spot.z()),
-                result -> later.accept(
-                        admin,
-                        say(
+        boolean taken = founding.foundNear(
+                asked, spot.world(), (int) Math.floor(spot.x()), (int) Math.floor(spot.z()), (result, settled) -> {
+                    later.accept(
+                            admin,
+                            say(
+                                    admin,
+                                    result == FoundingAnswer.FOUNDED && !asked.equals(CampKinds.TRORK)
+                                            ? Text.key("helixcore.tribe.found_done_other", "A camp now stands there.")
+                                            : said(result)));
+                    if (settled != null) {
+                        later.accept(
                                 admin,
-                                result == FoundingAnswer.FOUNDED && !asked.equals(CampKinds.TRORK)
-                                        ? Text.key("helixcore.tribe.found_done_other", "A camp now stands there.")
-                                        : said(result))));
+                                say(
+                                        admin,
+                                        Text.key("helixcore.tribe.found_at", "It is at {x} {y} {z}.")
+                                                .with("x", settled.x())
+                                                .with("y", settled.y())
+                                                .with("z", settled.z())));
+                    }
+                });
         return say(
                 admin,
                 taken

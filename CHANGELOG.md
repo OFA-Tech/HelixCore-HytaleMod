@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Every race but the Trork has a kind of camp of its own, pack and addon races too: an admin founds one with
-  `/hx-tribe-found --kind=people:<race id>`. The server setting "Race peoples" switches them off. Every race also
+  `/hx-tribe-found --kind=people:<race id>`. The server setting "Race peoples" switches them off. A race's tribe takes ground with one-block steps and needs no trees, and both it and `/hx-tribe-found` look up to 64 blocks around for ground that will do (not seen in game). Every race also
   gets one tribe of its own on loaded land near a player, in its native world, outside the camp limit, also on land
   already explored. Without a role of its own a race's members are people: in the race's body when it is made from the
   player's, else looking like players, with a face, hair and clothes that are saved with them. For mods: `peoples()` and `registerPeople`. Not seen in game.

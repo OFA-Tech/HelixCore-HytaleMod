@@ -170,6 +170,27 @@ class SurveyorTest {
     }
 
     @Test
+    void aRoughLookTakesAOneBlockStepAsFlatAndCountsNoTrees() {
+        blocks.put(at(-7, 70, 0), "Soil_Grass");
+        oak(0, 8);
+
+        assertThat(rough()).isEqualTo(new TribeLand.Survey(70, true, true, false, 0));
+        blocks.put(at(-7, 71, 0), "Soil_Grass");
+        assertThat(rough().flat()).isFalse();
+    }
+
+    private TribeLand.Survey rough() {
+        for (int tick = 0; tick < 1000; tick++) {
+            tick(WORLD);
+            Optional<TribeLand.Survey> survey = surveyor.survey(WORLD, 0, 0, 5, true);
+            if (survey.isPresent()) {
+                return survey.get();
+            }
+        }
+        throw new AssertionError("never done");
+    }
+
+    @Test
     void anUnreadableBlockOrUnreadableClaimsGiveNoAnswer() {
         oak(0, -8);
         oak(0, 8);

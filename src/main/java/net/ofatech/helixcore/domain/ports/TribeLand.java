@@ -28,6 +28,11 @@ public interface TribeLand {
         return survey(world, x, z);
     }
 
+    /** As above, for a race's tribe when {@code rough}: a step of one block is flat, and trees are not counted. */
+    default Optional<Survey> survey(String world, int x, int z, int reach, boolean rough) {
+        return survey(world, x, z, reach);
+    }
+
     /** Whether the cell waits for land that could not be read. Any other empty answer means: ask again soon. */
     boolean stuck(String world, int x, int z);
 
