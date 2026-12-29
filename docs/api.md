@@ -485,6 +485,11 @@ ability cost (the form's own cooldown holds); `genetics().assign` takes no reset
 | `unlock`, `choice-clear` | admin | `choices()` |
 | `offer-give` | admin | `offers().give` |
 | `form` | admin | `forms()` `enter`, `leave` |
+| `ability-groups` | admin | `abilities()` `groups`, `setGroupOff` |
+| `attribute-max` | admin | `levels()` `maximums`, `setMaximum`, `clearMaximum` |
+| `area`, `area-remove` | admin | `areas()` `setArea`, `removeArea` |
+| `age-year`, `age-gain` | admin | `aging()` `setYearDays`, `setYearGain` and their `clear` calls |
+| `lineage-of` | admin | `genetics()` `of`, `sire`, `sired` |
 | `age-add`, `bond-age` | admin | `aging().add`, `bonds().age` |
 | `flag` | admin | `flags().set` |
 | `standing`, `energy` | admin | `standings().add`, `energies().add` |
@@ -502,7 +507,7 @@ ability cost (the form's own cooldown holds); `genetics().assign` takes no reset
 | `contracts-all`, `contract-end`, `item-moves`, `item-settle` | admin | `contracts()` `all`, `cancelByAdmin`, `unfinishedMoves`, `settle` |
 | `adopt`, `adopted`, `adopted-give`, `adopted-revive`, `adopted-release`, `summon-name-reset` | admin | `individuals()` `adopt`, `all`, `give`, `revive`, `releaseUnowned`, `resetName` |
 | `absent-creatures`, `absent-release` | admin | `individuals()` `all`, `release` with the owner. `release` keeps to the kind's `ownerMayRelease`; the command does not |
-| `tribe-found`, `tribe-list`, `tribe-stop`, `tribe-start`, `tribe-remove`, `tribe-rank` | admin | `tribes()` |
+| `tribe-found`, `tribe-list`, `tribe-stop`, `tribe-start`, `tribe-remove`, `tribe-rank`, `tribe-untie` | admin | `tribes()` |
 | `rivals`, `rival-send`, `rival-end`, `rivals-forget` | rivals | `rivals()` |
 | `encounters`, `encounter-start`, `encounter-stop` | encounters | `encounters()` |
 
